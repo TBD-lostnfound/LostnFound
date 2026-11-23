@@ -148,13 +148,6 @@ function describeFound(date: string, time: string) {
   return `Found ${relative}${day}${clock}`;
 }
 
-function describeWhen(date: string, time: string) {
-  if (!date) return "";
-  const when = new Date(`${date}T${time || "12:00"}`);
-  const day = date === localDate() ? "Today" : date === localDate(1) ? "Yesterday"
-    : when.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-  return time ? `${day} at ${when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : `${day}, time not sure`;
-}
 
 export default function ReportItem() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -173,6 +166,9 @@ export default function ReportItem() {
   const [time, setTime] = useState("");
   // True while the date and time still come from the photo, so the form can say so.
   const [timeFromPhoto, setTimeFromPhoto] = useState(false);
+  const [editingTime, setEditingTime] = useState(false);
+  // "Are you sure?" shown before changing a time that came from the photo.
+  const [confirmingTime, setConfirmingTime] = useState(false);
   const [area, setArea] = useState("");
   const [locationDetail, setLocationDetail] = useState("");
   const [details, setDetails] = useState("");
@@ -195,7 +191,7 @@ export default function ReportItem() {
     setPhoto(null); setAnalysis(null); setAnalyzing(false); setAnalysisFailed(false);
     setEditingColors(false); setColorsEdited(false); setSelectedColors([]); setColorText("");
     setItemType(null); setEditingType(false); setTypeQuery("");
-    setDate(localDate()); setTime(""); setTimeFromPhoto(false); setArea(""); setLocationDetail(""); setDetails("");
+    setDate(localDate()); setTime(""); setTimeFromPhoto(false); setEditingTime(false); setConfirmingTime(false); setArea(""); setLocationDetail(""); setDetails("");
     setMessage(""); setSubmittedId(""); submitLock.current = false;
     if (fileInput.current) fileInput.current.value = "";
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -215,6 +211,7 @@ export default function ReportItem() {
     setAnalysis(null); setAnalysisFailed(false); setAnalyzing(true);
     setColorsEdited(false); setEditingColors(false); setSelectedColors([]);
     setItemType(null); setEditingType(false); setTypeQuery("");
+    setEditingTime(false); setConfirmingTime(false);
     // A new photo replaces any date taken from the previous one.
     setTimeFromPhoto((wasFromPhoto) => { if (wasFromPhoto) { setDate(localDate()); setTime(""); } return false; });
     const form = new FormData();
@@ -234,6 +231,7 @@ export default function ReportItem() {
         setAnalysisFailed(true);
         setEditingColors(true);
         setEditingType(true);
+        setEditingTime(true);
       })
       .finally(() => { if (!controller.signal.aborted) setAnalyzing(false); });
     return () => controller.abort();
@@ -333,6 +331,17 @@ export default function ReportItem() {
     </div>
   );
 
+  const timeEditor = (
+    <div className="report-time-editor">
+      <span className="report-type-label" id="found-when-label">When did you find it?</span>
+      <div className="report-days" role="group" aria-labelledby="found-when-label">{[["Today", localDate()], ["Yesterday", localDate(1)]].map(([label, value]) => <button key={label} type="button" className={`report-day${date === value ? " is-selected" : ""}`} aria-pressed={date === value} onClick={() => { setDate(value); if (timeFromPhoto) setTime(""); setTimeFromPhoto(false); setMessage(""); }}>{label}</button>)}</div>
+      <div className="report-when-inputs">
+        <label><span>Date</span><input type="date" required value={date} min={localDate(90)} max={localDate()} onChange={(event) => { setDate(event.target.value); if (timeFromPhoto) setTime(""); setTimeFromPhoto(false); }} /></label>
+        <label><span>Time (optional)</span><input type="time" value={time} onChange={(event) => { setTime(event.target.value); setTimeFromPhoto(false); }} /></label>
+      </div>
+    </div>
+  );
+
   const colorEditor = (
     <div className="report-color-editor">
       <div className="report-colors">{colors.map((item) => <button key={item.name} type="button" className={`report-color${selectedColors.includes(item.name) ? " is-selected" : ""}`} style={{ background: item.value }} title={titleCase(item.name)} aria-label={titleCase(item.name)} aria-pressed={selectedColors.includes(item.name)} onClick={() => { toggleColor(item.name); setMessage(""); }} />)}</div>
@@ -408,7 +417,20 @@ export default function ReportItem() {
                     {!editingColors && (
                       <button type="button" className="report-ai-edit" onClick={() => setEditingColors(true)}><Pencil size={14} aria-hidden="true" />Edit colors</button>
                     )}
+                    {!editingTime && (
+                      <button type="button" className="report-ai-edit" onClick={() => (timeFromPhoto ? setConfirmingTime(true) : setEditingTime(true))}><Pencil size={14} aria-hidden="true" />Edit time</button>
+                    )}
                   </div>
+                  {confirmingTime && (
+                    <div className="report-confirm" role="alertdialog" aria-labelledby="time-confirm-title" aria-describedby="time-confirm-text">
+                      <p className="report-confirm-title" id="time-confirm-title">Wait! Are you sure it was found at a different time?</p>
+                      <p id="time-confirm-text">We took this from when your photo was taken, which is usually right.</p>
+                      <div className="report-confirm-actions">
+                        <button type="button" className="fy-btn fy-btn-secondary" onClick={() => { setConfirmingTime(false); setEditingTime(true); }}>Change date and time</button>
+                        <button type="button" className="fy-btn fy-btn-primary" autoFocus onClick={() => setConfirmingTime(false)}>Date and time is correct</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               {analysisFailed && !analyzing && (
@@ -424,6 +446,7 @@ export default function ReportItem() {
                 <p className="report-hint">Item type: <strong>{itemType.label}</strong> <button type="button" className="report-link-button" onClick={() => setEditingType(true)}>Change</button></p>
               )}
               {photo && !analyzing && editingType && typeEditor}
+              {photo && !analyzing && editingTime && timeEditor}
               {photo && !analyzing && editingColors && colorEditor}
               {photo && !analyzing && editingColors && (
                 <p className="report-hint" aria-live="polite">{shownColors.length ? <>Matched as: <strong>{shownColors.map(titleCase).join(", ")}</strong></> : "No color picked yet"}</p>
@@ -436,7 +459,7 @@ export default function ReportItem() {
               <p className="report-hint">{details.trim() ? "Added to “What we see” above. It’s saved with the report, so owners can match on it." : "Your note appears in “What we see” above and is saved with the report."}</p>
             </div>
 
-            <div className="report-middle-row">
+            <div>
               <div className="report-card">
                 <label className="report-label" htmlFor="found-area">Where did you find it?</label>
                 <div className="report-location">
@@ -449,15 +472,6 @@ export default function ReportItem() {
                 </div>
                 <input className="report-location-detail" aria-label="More detail about where you found it (optional)" maxLength={120} value={locationDetail} onChange={(event) => setLocationDetail(event.target.value)} placeholder={area === OTHER_AREA ? "Where was it? e.g., Oxford Road bus stop" : "More detail (optional), e.g., 2nd floor"} />
               </div>
-              <fieldset className="report-card">
-                <legend>When did you find it? {timeFromPhoto && <span className="report-legend-badge">From your photo</span>}</legend>
-                <div className="report-days">{[["Today", localDate()], ["Yesterday", localDate(1)]].map(([label, value]) => <button key={label} type="button" className={`report-day${date === value ? " is-selected" : ""}`} aria-pressed={date === value} onClick={() => { setDate(value); if (timeFromPhoto) setTime(""); setTimeFromPhoto(false); setMessage(""); }}>{label}</button>)}</div>
-                <div className="report-when-inputs">
-                  <label><span>Date</span><input type="date" required value={date} min={localDate(90)} max={localDate()} onChange={(event) => { setDate(event.target.value); if (timeFromPhoto) setTime(""); setTimeFromPhoto(false); }} /></label>
-                  <label><span>Time (optional)</span><input type="time" value={time} onChange={(event) => { setTime(event.target.value); setTimeFromPhoto(false); }} /></label>
-                </div>
-                <p className="report-hint" aria-live="polite">{describeWhen(date, time)}{timeFromPhoto && " · when the photo was taken. Change it if you found it at a different time."}</p>
-              </fieldset>
             </div>
 
             {submittedId ? (
