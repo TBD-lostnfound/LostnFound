@@ -148,3 +148,8 @@
 .report-confirm-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .report-confirm-actions .fy-btn { min-height: 44px; padding: 0 18px; font-size: 14px; }
 
+/* Done / Cancel under an open editor. */
+.report-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.report-editor-actions .report-ai-edit { margin-top: 0; }
+.report-editor-done { min-height: 38px; padding: 0 18px; border-radius: 12px; font-size: 13px; }
+

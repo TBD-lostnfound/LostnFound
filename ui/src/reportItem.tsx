@@ -289,6 +289,12 @@ export default function ReportItem() {
     }
   }
 
+  // Cancel puts back what the AI detected and drops the "Changed by you" badge.
+  const cancelType = () => { setItemType(null); setEditingType(false); setTypeQuery(""); setActiveType(0); };
+  const cancelColors = () => {
+    setSelectedColors(analysis?.colors ?? []); setColorText(""); setColorsEdited(false); setEditingColors(false);
+  };
+
   const suggestions = suggestTypes(typeQuery);
   const chooseType = (type: ItemType) => {
     setItemType(type); setEditingType(false); setTypeQuery(""); setActiveType(0); setMessage("");
@@ -311,7 +317,7 @@ export default function ReportItem() {
           if (event.key === "ArrowDown") { event.preventDefault(); setActiveType((i) => Math.min(i + 1, Math.max(suggestions.length - 1, 0))); }
           else if (event.key === "ArrowUp") { event.preventDefault(); setActiveType((i) => Math.max(i - 1, 0)); }
           else if (event.key === "Enter") { event.preventDefault(); chooseType(suggestions[activeType] ?? itemTypes[itemTypes.length - 1]); }
-          else if (event.key === "Escape" && analysis) { setEditingType(false); setTypeQuery(""); }
+          else if (event.key === "Escape" && analysis) cancelType();
         }}
       />
       <ul id="found-type-options" role="listbox" className="report-type-options">
@@ -328,6 +334,11 @@ export default function ReportItem() {
           </li>
         )}
       </ul>
+      {analysis && (
+        <div className="report-editor-actions">
+          <button type="button" className="report-ai-edit" onClick={cancelType}>Cancel</button>
+        </div>
+      )}
     </div>
   );
 
@@ -352,6 +363,12 @@ export default function ReportItem() {
         </label>
         <input className="report-color-text" value={colorText} maxLength={100} onChange={(event) => setColorText(event.target.value)} onBlur={() => addColors(textColors)} placeholder="Describe it (optional), e.g., navy with white stripes" aria-label="Describe the color" />
       </div>
+      {analysis && (
+        <div className="report-editor-actions">
+          <button type="button" className="fy-btn fy-btn-primary report-editor-done" onClick={() => { addColors(textColors); setEditingColors(false); }}>Done</button>
+          <button type="button" className="report-ai-edit" onClick={cancelColors}>Cancel</button>
+        </div>
+      )}
     </div>
   );
 
