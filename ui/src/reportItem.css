@@ -114,3 +114,8 @@
 .report-success .report-success-ref { margin-top: 16px; color: #557063; font-size: 13px; }
 @media (max-width: 760px) { .report-success { flex-direction: column; padding: 22px; } .report-success-actions .fy-btn { width: 100%; } }
 
+/* The finder's own correction, shown live under the AI's description. */
+.report-ai-note { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--fy-orange-soft); border: 1px solid #f3d29a; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; animation: fy-rise .25s ease-out both; }
+.report-ai-note .report-ai-edited { background: var(--fy-surface); }
+.report-ai-note p { margin: 0; color: var(--fy-ink); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+

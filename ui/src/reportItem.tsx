@@ -282,6 +282,12 @@ export default function ReportItem() {
               {analysisFailed && !analyzing && (
                 <p className="report-ai-failed">We couldn’t read this photo. Pick the colors yourself, and describe the item below.</p>
               )}
+              {photo && !analyzing && details.trim() && (
+                <div className="report-ai-note" aria-live="polite">
+                  <span className="report-ai-edited">Your note</span>
+                  <p>{details.trim()}</p>
+                </div>
+              )}
               {photo && !analyzing && editingColors && colorEditor}
               {photo && !analyzing && editingColors && (
                 <p className="report-hint" aria-live="polite">{shownColors.length ? <>Matched as: <strong>{shownColors.map(titleCase).join(", ")}</strong></> : "No color picked yet"}</p>
@@ -291,6 +297,7 @@ export default function ReportItem() {
             <div className="report-card">
               <label className="report-label" htmlFor="found-details">Anything we got wrong or missed? (optional)</label>
               <textarea id="found-details" value={details} maxLength={2000} onChange={(event) => setDetails(event.target.value)} placeholder="e.g., It’s a TV, not a monitor. Has a crack in the corner." />
+              <p className="report-hint">{details.trim() ? "Added to “What we see” above. It’s saved with the report, so owners can match on it." : "Your note appears in “What we see” above and is saved with the report."}</p>
             </div>
 
             <div className="report-middle-row">
