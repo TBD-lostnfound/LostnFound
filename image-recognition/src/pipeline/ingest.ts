@@ -1,6 +1,6 @@
 // Photo and optional finder-entered details in → stored item out.
 import { saveImage, saveItem, nextId } from "../store.js";
-import type { FinderReport, Item } from "../schema.js";
+import { CATEGORY_OF, type FinderReport, type Item } from "../schema.js";
 import { areaFor, CAMPUS_AREAS } from "./areas.js";
 import { normalizePhoto } from "./image.js";
 import { readFoundMeta, type DeviceHints } from "./metadata.js";
@@ -26,9 +26,10 @@ export async function ingestPhoto(photo: Buffer, device: DeviceHints, report?: F
     image_url: await saveImage(id, jpeg),
     found_at: report?.found_at ?? meta.found_at,
     area: report ? reportedArea : meta.lat != null && meta.lng != null ? areaFor(meta.lat, meta.lng).area : null,
-    category: x.category,
-    item_type: x.item_type,
-    item_type_other: x.item_type_other,
+    category: report?.item_type ? CATEGORY_OF[report.item_type] : x.category,
+    item_type: report?.item_type ?? x.item_type,
+    // Keep the AI's plain name only when the item type is unchanged.
+    item_type_other: report?.item_type && report.item_type !== x.item_type ? null : x.item_type_other,
     colors: report?.colors ?? x.colors,
     color_primary: report?.colors?.[0] ?? x.color_primary,
     pattern: x.pattern,

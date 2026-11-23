@@ -13,6 +13,52 @@ const campusAreas = [
 ];
 const OTHER_AREA = "Other / not sure";
 
+// The agent's item types (docs/foundyou-tool-contract.md), each stored as the photo reader's
+// matching type so the agent translates it back. `words` are everyday names that suggest it.
+type ItemType = { value: string; label: string; words: string[] };
+const itemTypes: ItemType[] = [
+  { value: "earbuds", label: "Earbuds", words: ["airpods", "buds", "earphones"] },
+  { value: "headphones", label: "Headphones", words: ["headset", "beats"] },
+  { value: "phone", label: "Phone", words: ["iphone", "cell", "mobile", "android", "smartphone"] },
+  { value: "laptop", label: "Laptop", words: ["macbook", "computer", "chromebook"] },
+  { value: "tablet", label: "Tablet", words: ["ipad", "kindle", "e-reader"] },
+  { value: "charger_or_cable", label: "Charger or cable", words: ["cable", "cord", "adapter", "usb", "plug"] },
+  { value: "calculator", label: "Calculator", words: ["ti-84", "graphing"] },
+  { value: "watch", label: "Watch", words: ["smartwatch", "apple watch", "fitbit"] },
+  { value: "backpack", label: "Backpack", words: ["bookbag", "bag", "rucksack"] },
+  { value: "tote_bag", label: "Tote bag", words: ["tote", "shopping bag", "canvas bag"] },
+  { value: "wallet", label: "Purse or wallet", words: ["purse", "handbag", "card holder"] },
+  { value: "jacket_or_coat", label: "Jacket", words: ["coat", "raincoat", "windbreaker", "puffer"] },
+  { value: "sweater_or_hoodie", label: "Sweater or hoodie", words: ["hoodie", "sweatshirt", "jumper", "fleece", "cardigan"] },
+  { value: "hat", label: "Hat", words: ["cap", "beanie"] },
+  { value: "scarf", label: "Scarf", words: [] },
+  { value: "gloves", label: "Gloves", words: ["mittens"] },
+  { value: "glasses", label: "Glasses", words: ["eyeglasses", "spectacles"] },
+  { value: "sunglasses", label: "Sunglasses", words: ["shades"] },
+  { value: "jewelry", label: "Jewelry", words: ["ring", "necklace", "bracelet", "earring"] },
+  { value: "keys", label: "Keys", words: ["key", "keychain", "fob"] },
+  { value: "student_id", label: "ID card", words: ["id", "student id", "card", "license", "passport", "lanyard"] },
+  { value: "water_bottle", label: "Water bottle", words: ["bottle", "hydro flask", "flask", "tumbler", "mug", "cup", "stanley"] },
+  { value: "umbrella", label: "Umbrella", words: [] },
+  { value: "notebook_or_binder", label: "Notebook", words: ["binder", "journal", "planner"] },
+  { value: "book_or_textbook", label: "Textbook", words: ["book", "novel"] },
+  { value: "other", label: "Other", words: ["something else"] },
+];
+
+// Up to six suggestions: names that start with what was typed come first.
+function suggestTypes(query: string) {
+  const q = query.trim().toLowerCase();
+  if (!q) return itemTypes.slice(0, 6);
+  const score = (t: ItemType) => {
+    const label = t.label.toLowerCase();
+    if (label.startsWith(q)) return 3;
+    if (t.words.some((w) => w.startsWith(q))) return 2;
+    if (label.includes(q) || t.words.some((w) => q.includes(w))) return 1;
+    return 0;
+  };
+  return itemTypes.map((t) => ({ t, s: score(t) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 6).map((x) => x.t);
+}
+
 // What the photo reader sees in the photo (POST /api/items/analyze).
 type Analysis = { item_type: string; item_type_other: string | null; colors: string[]; brand: string | null; caption: string };
 // Same fixed list as `colors` in docs/foundyou-tool-contract.md, so reports match what the agent searches.
@@ -95,6 +141,10 @@ export default function ReportItem() {
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisFailed, setAnalysisFailed] = useState(false);
   const [editingColors, setEditingColors] = useState(false);
+  const [itemType, setItemType] = useState<ItemType | null>(null);
+  const [editingType, setEditingType] = useState(false);
+  const [typeQuery, setTypeQuery] = useState("");
+  const [activeType, setActiveType] = useState(0);
   const [colorsEdited, setColorsEdited] = useState(false);
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [colorText, setColorText] = useState("");
@@ -122,6 +172,7 @@ export default function ReportItem() {
   function resetForm() {
     setPhoto(null); setAnalysis(null); setAnalyzing(false); setAnalysisFailed(false);
     setEditingColors(false); setColorsEdited(false); setSelectedColors([]); setColorText("");
+    setItemType(null); setEditingType(false); setTypeQuery("");
     setDate(localDate()); setTime(""); setArea(""); setLocationDetail(""); setDetails("");
     setMessage(""); setSubmittedId(""); submitLock.current = false;
     if (fileInput.current) fileInput.current.value = "";
@@ -141,6 +192,7 @@ export default function ReportItem() {
     const controller = new AbortController();
     setAnalysis(null); setAnalysisFailed(false); setAnalyzing(true);
     setColorsEdited(false); setEditingColors(false); setSelectedColors([]);
+    setItemType(null); setEditingType(false); setTypeQuery("");
     const form = new FormData();
     form.append("photo", photo);
     fetch("/api/items/analyze", { method: "POST", body: form, signal: controller.signal })
@@ -155,6 +207,7 @@ export default function ReportItem() {
         console.error("Photo analysis failed:", error);
         setAnalysisFailed(true);
         setEditingColors(true);
+        setEditingType(true);
       })
       .finally(() => { if (!controller.signal.aborted) setAnalyzing(false); });
     return () => controller.abort();
@@ -194,6 +247,7 @@ export default function ReportItem() {
       form.append("photo", photo);
       form.append("report", JSON.stringify({
         ...(sendColors ? { colors: shownColors } : {}),
+        ...(itemType ? { item_type: itemType.value } : {}),
         color_description: colorText.trim(),
         // A missing time stays unknown rather than becoming an invented noon timestamp.
         found_at: time ? new Date(`${date}T${time}`).toISOString() : date,
@@ -210,6 +264,48 @@ export default function ReportItem() {
       setSubmitting(false);
     }
   }
+
+  const suggestions = suggestTypes(typeQuery);
+  const chooseType = (type: ItemType) => {
+    setItemType(type); setEditingType(false); setTypeQuery(""); setActiveType(0); setMessage("");
+    // Nothing fit, so keep the finder's own words in the note for keyword matching.
+    const words = typeQuery.trim();
+    if (type.value === "other" && words && !details.toLowerCase().includes(words.toLowerCase())) {
+      setDetails((current) => (current.trim() ? `It's a ${words}. ${current.trim()}` : `It's a ${words}.`));
+    }
+  };
+  const typeEditor = (
+    <div className="report-type-editor">
+      <label className="report-type-label" htmlFor="found-type">What is it?</label>
+      <input
+        id="found-type" className="report-color-text report-type-input" autoComplete="off" maxLength={60}
+        role="combobox" aria-expanded={true} aria-controls="found-type-options" aria-autocomplete="list"
+        aria-activedescendant={suggestions.length ? `found-type-${suggestions[activeType]?.value}` : undefined}
+        value={typeQuery} placeholder="Start typing, e.g., iPad, AirPods, hoodie"
+        onChange={(event) => { setTypeQuery(event.target.value); setActiveType(0); }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") { event.preventDefault(); setActiveType((i) => Math.min(i + 1, Math.max(suggestions.length - 1, 0))); }
+          else if (event.key === "ArrowUp") { event.preventDefault(); setActiveType((i) => Math.max(i - 1, 0)); }
+          else if (event.key === "Enter") { event.preventDefault(); chooseType(suggestions[activeType] ?? itemTypes[itemTypes.length - 1]); }
+          else if (event.key === "Escape" && analysis) { setEditingType(false); setTypeQuery(""); }
+        }}
+      />
+      <ul id="found-type-options" role="listbox" className="report-type-options">
+        {suggestions.map((type, index) => (
+          <li key={type.value} id={`found-type-${type.value}`} role="option" aria-selected={index === activeType}
+            className={index === activeType ? "is-active" : ""}
+            onMouseDown={(event) => { event.preventDefault(); chooseType(type); }} onMouseEnter={() => setActiveType(index)}>
+            {type.label}
+          </li>
+        ))}
+        {suggestions.length === 0 && (
+          <li role="option" aria-selected={true} className="is-active report-type-other" onMouseDown={(event) => { event.preventDefault(); chooseType(itemTypes[itemTypes.length - 1]); }}>
+            No exact match. Use <strong>Other</strong> and keep “{typeQuery.trim()}” in your note
+          </li>
+        )}
+      </ul>
+    </div>
+  );
 
   const colorEditor = (
     <div className="report-color-editor">
@@ -268,15 +364,20 @@ export default function ReportItem() {
               )}
               {analysis && !analyzing && (
                 <div className="report-ai-result">
-                  <p className="report-ai-label">{itemLabel(analysis)}</p>
+                  <p className="report-ai-label">{itemType ? itemType.label : itemLabel(analysis)}{itemType && <span className="report-ai-edited">Changed by you</span>}</p>
                   <div className="report-ai-colors" aria-label="Colors">
                     {shownColors.map((name) => <span key={name} className="report-ai-color"><span style={{ background: swatchFor(name) }} aria-hidden="true" />{titleCase(name)}</span>)}
                     {colorsEdited && <span className="report-ai-edited">Changed by you</span>}
                   </div>
                   <p className="report-ai-caption">{analysis.caption}</p>
-                  {!editingColors && (
-                    <button type="button" className="report-ai-edit" onClick={() => setEditingColors(true)}><Pencil size={14} aria-hidden="true" />Edit colors</button>
-                  )}
+                  <div className="report-ai-edit-row">
+                    {!editingType && (
+                      <button type="button" className="report-ai-edit" onClick={() => setEditingType(true)}><Pencil size={14} aria-hidden="true" />Edit item type</button>
+                    )}
+                    {!editingColors && (
+                      <button type="button" className="report-ai-edit" onClick={() => setEditingColors(true)}><Pencil size={14} aria-hidden="true" />Edit colors</button>
+                    )}
+                  </div>
                 </div>
               )}
               {analysisFailed && !analyzing && (
@@ -288,6 +389,10 @@ export default function ReportItem() {
                   <p>{details.trim()}</p>
                 </div>
               )}
+              {analysisFailed && !analyzing && itemType && (
+                <p className="report-hint">Item type: <strong>{itemType.label}</strong> <button type="button" className="report-link-button" onClick={() => setEditingType(true)}>Change</button></p>
+              )}
+              {photo && !analyzing && editingType && typeEditor}
               {photo && !analyzing && editingColors && colorEditor}
               {photo && !analyzing && editingColors && (
                 <p className="report-hint" aria-live="polite">{shownColors.length ? <>Matched as: <strong>{shownColors.map(titleCase).join(", ")}</strong></> : "No color picked yet"}</p>
@@ -330,7 +435,7 @@ export default function ReportItem() {
                 <div className="report-success-body">
                   <h2>Thanks, your report is saved!</h2>
                   <p>
-                    The owner can now find this <strong>{analysis ? (analysis.brand ? itemLabel(analysis) : itemLabel(analysis).toLowerCase()) : "item"}</strong>
+                    The owner can now find this <strong>{itemType ? (itemType.value === "other" ? "item" : itemType.label.toLowerCase()) : analysis ? (analysis.brand ? itemLabel(analysis) : itemLabel(analysis).toLowerCase()) : "item"}</strong>
                     {area && area !== OTHER_AREA ? <> when they search for things lost near <strong>{area}</strong></> : " when they search"}.
                     Thanks for helping get it back to them.
                   </p>
