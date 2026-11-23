@@ -138,6 +138,16 @@ function localDate(daysAgo = 0) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+// Full wording for the What we see card: "Found on Friday, November 20 at 2:40 PM".
+function describeFound(date: string, time: string) {
+  if (!date) return "";
+  const when = new Date(`${date}T${time || "12:00"}`);
+  const day = when.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const relative = date === localDate() ? "today, " : date === localDate(1) ? "yesterday, " : "on ";
+  const clock = time ? ` at ${when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : " (time not known)";
+  return `Found ${relative}${day}${clock}`;
+}
+
 function describeWhen(date: string, time: string) {
   if (!date) return "";
   const when = new Date(`${date}T${time || "12:00"}`);
@@ -388,7 +398,7 @@ export default function ReportItem() {
                   <p className="report-ai-caption">{analysis.caption}</p>
                   <p className="report-ai-when">
                     <Clock3 size={15} aria-hidden="true" />
-                    <span>Found {describeWhen(date, time).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}</span>
+                    <span>{describeFound(date, time)}</span>
                     {timeFromPhoto && <span className="report-ai-edited">From your photo</span>}
                   </p>
                   <div className="report-ai-edit-row">
