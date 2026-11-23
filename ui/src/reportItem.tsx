@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Camera, MapPin, Pencil, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { ArrowRight, Camera, CircleCheck, MapPin, Pencil, Plus, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
 import "./reportItem.css";
 
 // Same campus areas as the agent searches (image-recognition/src/pipeline/areas.ts). Picking one of
@@ -111,6 +111,22 @@ export default function ReportItem() {
   const [submittedId, setSubmittedId] = useState("");
   const submitLock = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const successCard = useRef<HTMLDivElement>(null);
+
+  // Bring the confirmation into view once the report is saved.
+  useEffect(() => {
+    if (submittedId) successCard.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [submittedId]);
+
+  // Clears everything so the finder can report another item.
+  function resetForm() {
+    setPhoto(null); setAnalysis(null); setAnalyzing(false); setAnalysisFailed(false);
+    setEditingColors(false); setColorsEdited(false); setSelectedColors([]); setColorText("");
+    setDate(localDate()); setTime(""); setArea(""); setLocationDetail(""); setDetails("");
+    setMessage(""); setSubmittedId(""); submitLock.current = false;
+    if (fileInput.current) fileInput.current.value = "";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   useEffect(() => {
     if (!photo) { setPreview(""); return; }
@@ -187,7 +203,6 @@ export default function ReportItem() {
       const item = await response.json().catch(() => null);
       if (!response.ok || typeof item?.id !== "string") throw new Error("Submission failed");
       setSubmittedId(item.id);
-      setMessage(`Found item submitted. Reference: ${item.id}.`);
     } catch {
       submitLock.current = false;
       setMessage("The report could not be submitted. Your details are still here; please try again.");
@@ -302,10 +317,29 @@ export default function ReportItem() {
               </fieldset>
             </div>
 
-            <button className="fy-btn fy-btn-primary report-submit" type="submit" disabled={submitting || analyzing || Boolean(submittedId)}>
-              {submitting ? "Submitting…" : submittedId ? "Report submitted" : analyzing ? "Reading your photo…" : "Submit found item"}
-              <ArrowRight size={18} aria-hidden="true" />
-            </button>
+            {submittedId ? (
+              <div ref={successCard} className="report-success" role="status">
+                <CircleCheck size={40} strokeWidth={2} aria-hidden="true" className="report-success-icon" />
+                <div className="report-success-body">
+                  <h2>Thanks, your report is saved!</h2>
+                  <p>
+                    The owner can now find this <strong>{analysis ? (analysis.brand ? itemLabel(analysis) : itemLabel(analysis).toLowerCase()) : "item"}</strong>
+                    {area && area !== OTHER_AREA ? <> when they search for things lost near <strong>{area}</strong></> : " when they search"}.
+                    Thanks for helping get it back to them.
+                  </p>
+                  <div className="report-success-actions">
+                    <button type="button" className="fy-btn fy-btn-primary" onClick={resetForm}><Plus size={17} aria-hidden="true" />Report another item</button>
+                    <a className="fy-btn fy-btn-secondary" href="/">Back to home</a>
+                  </div>
+                  <p className="report-success-ref">Reference number: {submittedId}</p>
+                </div>
+              </div>
+            ) : (
+              <button className="fy-btn fy-btn-primary report-submit" type="submit" disabled={submitting || analyzing}>
+                {submitting ? "Submitting…" : analyzing ? "Reading your photo…" : "Submit found item"}
+                <ArrowRight size={18} aria-hidden="true" />
+              </button>
+            )}
             {message && <p className="report-message" role="status">{message}</p>}
           </form>
         </section>
