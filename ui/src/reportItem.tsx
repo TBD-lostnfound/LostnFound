@@ -60,7 +60,17 @@ function suggestTypes(query: string) {
 }
 
 // What the photo reader sees in the photo (POST /api/items/analyze).
-type Analysis = { item_type: string; item_type_other: string | null; colors: string[]; brand: string | null; caption: string };
+type Analysis = { item_type: string; item_type_other: string | null; colors: string[]; brand: string | null; caption: string; taken_at?: string | null };
+
+// The photo's own taken time as the date and time inputs' local values, if it falls in the allowed range.
+function whenFromPhoto(takenAt: string | null | undefined) {
+  if (!takenAt) return null;
+  const d = new Date(takenAt);
+  if (Number.isNaN(d.getTime()) || d.getTime() > Date.now()) return null;
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  if (date < localDate(90)) return null;
+  return { date, time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` };
+}
 // Same fixed list as `colors` in docs/foundyou-tool-contract.md, so reports match what the agent searches.
 const colors = [
   { name: "black", value: "#17252d" },
@@ -151,6 +161,8 @@ export default function ReportItem() {
   const [shade, setShade] = useState("#17252d");
   const [date, setDate] = useState(localDate());
   const [time, setTime] = useState("");
+  // True while the date and time still come from the photo, so the form can say so.
+  const [timeFromPhoto, setTimeFromPhoto] = useState(false);
   const [area, setArea] = useState("");
   const [locationDetail, setLocationDetail] = useState("");
   const [details, setDetails] = useState("");
@@ -173,7 +185,7 @@ export default function ReportItem() {
     setPhoto(null); setAnalysis(null); setAnalyzing(false); setAnalysisFailed(false);
     setEditingColors(false); setColorsEdited(false); setSelectedColors([]); setColorText("");
     setItemType(null); setEditingType(false); setTypeQuery("");
-    setDate(localDate()); setTime(""); setArea(""); setLocationDetail(""); setDetails("");
+    setDate(localDate()); setTime(""); setTimeFromPhoto(false); setArea(""); setLocationDetail(""); setDetails("");
     setMessage(""); setSubmittedId(""); submitLock.current = false;
     if (fileInput.current) fileInput.current.value = "";
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -193,6 +205,8 @@ export default function ReportItem() {
     setAnalysis(null); setAnalysisFailed(false); setAnalyzing(true);
     setColorsEdited(false); setEditingColors(false); setSelectedColors([]);
     setItemType(null); setEditingType(false); setTypeQuery("");
+    // A new photo replaces any date taken from the previous one.
+    setTimeFromPhoto((wasFromPhoto) => { if (wasFromPhoto) { setDate(localDate()); setTime(""); } return false; });
     const form = new FormData();
     form.append("photo", photo);
     fetch("/api/items/analyze", { method: "POST", body: form, signal: controller.signal })
@@ -201,6 +215,8 @@ export default function ReportItem() {
         if (!response.ok || !data || !Array.isArray(data.colors)) throw new Error("Analysis failed");
         setAnalysis(data);
         setSelectedColors(data.colors);
+        const when = whenFromPhoto(data.taken_at);
+        if (when) { setDate(when.date); setTime(when.time); setTimeFromPhoto(true); }
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -419,13 +435,13 @@ export default function ReportItem() {
                 <input className="report-location-detail" aria-label="More detail about where you found it (optional)" maxLength={120} value={locationDetail} onChange={(event) => setLocationDetail(event.target.value)} placeholder={area === OTHER_AREA ? "Where was it? e.g., Oxford Road bus stop" : "More detail (optional), e.g., 2nd floor"} />
               </div>
               <fieldset className="report-card">
-                <legend>When did you find it?</legend>
-                <div className="report-days">{[["Today", localDate()], ["Yesterday", localDate(1)]].map(([label, value]) => <button key={label} type="button" className={`report-day${date === value ? " is-selected" : ""}`} aria-pressed={date === value} onClick={() => { setDate(value); setMessage(""); }}>{label}</button>)}</div>
+                <legend>When did you find it? {timeFromPhoto && <span className="report-legend-badge">From your photo</span>}</legend>
+                <div className="report-days">{[["Today", localDate()], ["Yesterday", localDate(1)]].map(([label, value]) => <button key={label} type="button" className={`report-day${date === value ? " is-selected" : ""}`} aria-pressed={date === value} onClick={() => { setDate(value); if (timeFromPhoto) setTime(""); setTimeFromPhoto(false); setMessage(""); }}>{label}</button>)}</div>
                 <div className="report-when-inputs">
-                  <label><span>Date</span><input type="date" required value={date} min={localDate(90)} max={localDate()} onChange={(event) => setDate(event.target.value)} /></label>
-                  <label><span>Time (optional)</span><input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>
+                  <label><span>Date</span><input type="date" required value={date} min={localDate(90)} max={localDate()} onChange={(event) => { setDate(event.target.value); if (timeFromPhoto) setTime(""); setTimeFromPhoto(false); }} /></label>
+                  <label><span>Time (optional)</span><input type="time" value={time} onChange={(event) => { setTime(event.target.value); setTimeFromPhoto(false); }} /></label>
                 </div>
-                <p className="report-hint" aria-live="polite">{describeWhen(date, time)}</p>
+                <p className="report-hint" aria-live="polite">{describeWhen(date, time)}{timeFromPhoto && " · when the photo was taken. Change it if you found it at a different time."}</p>
               </fieldset>
             </div>
 

@@ -8,6 +8,7 @@ import { ingestPhoto } from "./pipeline/ingest.js";
 import { normalizePhoto } from "./pipeline/image.js";
 import { postprocess } from "./pipeline/postprocess.js";
 import { extract } from "./pipeline/vision.js";
+import { readFoundMeta } from "./pipeline/metadata.js";
 import { getImage, getItem, listItems } from "./store.js";
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
@@ -59,10 +60,14 @@ app.post("/api/items/analyze", async (c) => {
     return c.json({ error: "Choose a non-empty image file." }, 400);
   }
   try {
-    const x = postprocess((await extract(await normalizePhoto(Buffer.from(await photo.arrayBuffer())))).extraction);
+    const bytes = Buffer.from(await photo.arrayBuffer());
+    // Read when the photo was taken before normalizing strips the EXIF data.
+    const meta = await readFoundMeta(bytes, {});
+    const x = postprocess((await extract(await normalizePhoto(bytes))).extraction);
     return c.json({
       category: x.category, item_type: x.item_type, item_type_other: x.item_type_other,
       colors: x.colors, brand: x.brand, caption: x.caption,
+      taken_at: meta.time_source === "exif" ? meta.found_at : null,
     });
   } catch (e) {
     console.error(e);
