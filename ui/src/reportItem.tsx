@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Camera, CircleCheck, MapPin, Pencil, Plus, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { ArrowRight, Camera, CircleCheck, Clock3, MapPin, Pencil, Plus, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
 import "./reportItem.css";
 
 // Same campus areas as the agent searches (image-recognition/src/pipeline/areas.ts). Picking one of
@@ -60,7 +60,17 @@ function suggestTypes(query: string) {
 }
 
 // What the photo reader sees in the photo (POST /api/items/analyze).
-type Analysis = { item_type: string; item_type_other: string | null; colors: string[]; brand: string | null; caption: string };
+type Analysis = { item_type: string; item_type_other: string | null; colors: string[]; brand: string | null; caption: string; taken_at?: string | null };
+
+// The photo's own taken time as the date and time inputs' local values, if it falls in the allowed range.
+function whenFromPhoto(takenAt: string | null | undefined) {
+  if (!takenAt) return null;
+  const d = new Date(takenAt);
+  if (Number.isNaN(d.getTime()) || d.getTime() > Date.now()) return null;
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  if (date < localDate(90)) return null;
+  return { date, time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` };
+}
 // Same fixed list as `colors` in docs/foundyou-tool-contract.md, so reports match what the agent searches.
 const colors = [
   { name: "black", value: "#17252d" },
@@ -128,13 +138,16 @@ function localDate(daysAgo = 0) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function describeWhen(date: string, time: string) {
+// Full wording for the What we see card: "Found on Friday, November 20 at 2:40 PM".
+function describeFound(date: string, time: string) {
   if (!date) return "";
   const when = new Date(`${date}T${time || "12:00"}`);
-  const day = date === localDate() ? "Today" : date === localDate(1) ? "Yesterday"
-    : when.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-  return time ? `${day} at ${when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : `${day}, time not sure`;
+  const day = when.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const relative = date === localDate() ? "today, " : date === localDate(1) ? "yesterday, " : "on ";
+  const clock = time ? ` at ${when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : " (time not known)";
+  return `Found ${relative}${day}${clock}`;
 }
+
 
 export default function ReportItem() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -151,6 +164,11 @@ export default function ReportItem() {
   const [shade, setShade] = useState("#17252d");
   const [date, setDate] = useState(localDate());
   const [time, setTime] = useState("");
+  // True while the date and time still come from the photo, so the form can say so.
+  const [timeFromPhoto, setTimeFromPhoto] = useState(false);
+  const [editingTime, setEditingTime] = useState(false);
+  // "Are you sure?" shown before changing a time that came from the photo.
+  const [confirmingTime, setConfirmingTime] = useState(false);
   const [area, setArea] = useState("");
   const [locationDetail, setLocationDetail] = useState("");
   const [details, setDetails] = useState("");
@@ -173,7 +191,7 @@ export default function ReportItem() {
     setPhoto(null); setAnalysis(null); setAnalyzing(false); setAnalysisFailed(false);
     setEditingColors(false); setColorsEdited(false); setSelectedColors([]); setColorText("");
     setItemType(null); setEditingType(false); setTypeQuery("");
-    setDate(localDate()); setTime(""); setArea(""); setLocationDetail(""); setDetails("");
+    setDate(localDate()); setTime(""); setTimeFromPhoto(false); setEditingTime(false); setConfirmingTime(false); setArea(""); setLocationDetail(""); setDetails("");
     setMessage(""); setSubmittedId(""); submitLock.current = false;
     if (fileInput.current) fileInput.current.value = "";
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -193,6 +211,9 @@ export default function ReportItem() {
     setAnalysis(null); setAnalysisFailed(false); setAnalyzing(true);
     setColorsEdited(false); setEditingColors(false); setSelectedColors([]);
     setItemType(null); setEditingType(false); setTypeQuery("");
+    setEditingTime(false); setConfirmingTime(false);
+    // A new photo replaces any date taken from the previous one.
+    setTimeFromPhoto((wasFromPhoto) => { if (wasFromPhoto) { setDate(localDate()); setTime(""); } return false; });
     const form = new FormData();
     form.append("photo", photo);
     fetch("/api/items/analyze", { method: "POST", body: form, signal: controller.signal })
@@ -201,6 +222,8 @@ export default function ReportItem() {
         if (!response.ok || !data || !Array.isArray(data.colors)) throw new Error("Analysis failed");
         setAnalysis(data);
         setSelectedColors(data.colors);
+        const when = whenFromPhoto(data.taken_at);
+        if (when) { setDate(when.date); setTime(when.time); setTimeFromPhoto(true); }
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -208,6 +231,7 @@ export default function ReportItem() {
         setAnalysisFailed(true);
         setEditingColors(true);
         setEditingType(true);
+        setEditingTime(true);
       })
       .finally(() => { if (!controller.signal.aborted) setAnalyzing(false); });
     return () => controller.abort();
@@ -265,6 +289,12 @@ export default function ReportItem() {
     }
   }
 
+  // Cancel puts back what the AI detected and drops the "Changed by you" badge.
+  const cancelType = () => { setItemType(null); setEditingType(false); setTypeQuery(""); setActiveType(0); };
+  const cancelColors = () => {
+    setSelectedColors(analysis?.colors ?? []); setColorText(""); setColorsEdited(false); setEditingColors(false);
+  };
+
   const suggestions = suggestTypes(typeQuery);
   const chooseType = (type: ItemType) => {
     setItemType(type); setEditingType(false); setTypeQuery(""); setActiveType(0); setMessage("");
@@ -287,7 +317,7 @@ export default function ReportItem() {
           if (event.key === "ArrowDown") { event.preventDefault(); setActiveType((i) => Math.min(i + 1, Math.max(suggestions.length - 1, 0))); }
           else if (event.key === "ArrowUp") { event.preventDefault(); setActiveType((i) => Math.max(i - 1, 0)); }
           else if (event.key === "Enter") { event.preventDefault(); chooseType(suggestions[activeType] ?? itemTypes[itemTypes.length - 1]); }
-          else if (event.key === "Escape" && analysis) { setEditingType(false); setTypeQuery(""); }
+          else if (event.key === "Escape" && analysis) cancelType();
         }}
       />
       <ul id="found-type-options" role="listbox" className="report-type-options">
@@ -304,6 +334,22 @@ export default function ReportItem() {
           </li>
         )}
       </ul>
+      {analysis && (
+        <div className="report-editor-actions">
+          <button type="button" className="report-ai-edit" onClick={cancelType}>Cancel</button>
+        </div>
+      )}
+    </div>
+  );
+
+  const timeEditor = (
+    <div className="report-time-editor">
+      <span className="report-type-label" id="found-when-label">When did you find it?</span>
+      <div className="report-days" role="group" aria-labelledby="found-when-label">{[["Today", localDate()], ["Yesterday", localDate(1)]].map(([label, value]) => <button key={label} type="button" className={`report-day${date === value ? " is-selected" : ""}`} aria-pressed={date === value} onClick={() => { setDate(value); if (timeFromPhoto) setTime(""); setTimeFromPhoto(false); setMessage(""); }}>{label}</button>)}</div>
+      <div className="report-when-inputs">
+        <label><span>Date</span><input type="date" required value={date} min={localDate(90)} max={localDate()} onChange={(event) => { setDate(event.target.value); if (timeFromPhoto) setTime(""); setTimeFromPhoto(false); }} /></label>
+        <label><span>Time (optional)</span><input type="time" value={time} onChange={(event) => { setTime(event.target.value); setTimeFromPhoto(false); }} /></label>
+      </div>
     </div>
   );
 
@@ -317,6 +363,12 @@ export default function ReportItem() {
         </label>
         <input className="report-color-text" value={colorText} maxLength={100} onChange={(event) => setColorText(event.target.value)} onBlur={() => addColors(textColors)} placeholder="Describe it (optional), e.g., navy with white stripes" aria-label="Describe the color" />
       </div>
+      {analysis && (
+        <div className="report-editor-actions">
+          <button type="button" className="fy-btn fy-btn-primary report-editor-done" onClick={() => { addColors(textColors); setEditingColors(false); }}>Done</button>
+          <button type="button" className="report-ai-edit" onClick={cancelColors}>Cancel</button>
+        </div>
+      )}
     </div>
   );
 
@@ -370,6 +422,11 @@ export default function ReportItem() {
                     {colorsEdited && <span className="report-ai-edited">Changed by you</span>}
                   </div>
                   <p className="report-ai-caption">{analysis.caption}</p>
+                  <p className="report-ai-when">
+                    <Clock3 size={15} aria-hidden="true" />
+                    <span>{describeFound(date, time)}</span>
+                    {timeFromPhoto && <span className="report-ai-edited">From your photo</span>}
+                  </p>
                   <div className="report-ai-edit-row">
                     {!editingType && (
                       <button type="button" className="report-ai-edit" onClick={() => setEditingType(true)}><Pencil size={14} aria-hidden="true" />Edit item type</button>
@@ -377,7 +434,20 @@ export default function ReportItem() {
                     {!editingColors && (
                       <button type="button" className="report-ai-edit" onClick={() => setEditingColors(true)}><Pencil size={14} aria-hidden="true" />Edit colors</button>
                     )}
+                    {!editingTime && (
+                      <button type="button" className="report-ai-edit" onClick={() => (timeFromPhoto ? setConfirmingTime(true) : setEditingTime(true))}><Pencil size={14} aria-hidden="true" />Edit time</button>
+                    )}
                   </div>
+                  {confirmingTime && (
+                    <div className="report-confirm" role="alertdialog" aria-labelledby="time-confirm-title" aria-describedby="time-confirm-text">
+                      <p className="report-confirm-title" id="time-confirm-title">Wait! Are you sure it was found at a different time?</p>
+                      <p id="time-confirm-text">We took this from when your photo was taken, which is usually right.</p>
+                      <div className="report-confirm-actions">
+                        <button type="button" className="fy-btn fy-btn-secondary" onClick={() => { setConfirmingTime(false); setEditingTime(true); }}>Change date and time</button>
+                        <button type="button" className="fy-btn fy-btn-primary" autoFocus onClick={() => setConfirmingTime(false)}>Date and time is correct</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               {analysisFailed && !analyzing && (
@@ -393,6 +463,7 @@ export default function ReportItem() {
                 <p className="report-hint">Item type: <strong>{itemType.label}</strong> <button type="button" className="report-link-button" onClick={() => setEditingType(true)}>Change</button></p>
               )}
               {photo && !analyzing && editingType && typeEditor}
+              {photo && !analyzing && editingTime && timeEditor}
               {photo && !analyzing && editingColors && colorEditor}
               {photo && !analyzing && editingColors && (
                 <p className="report-hint" aria-live="polite">{shownColors.length ? <>Matched as: <strong>{shownColors.map(titleCase).join(", ")}</strong></> : "No color picked yet"}</p>
@@ -405,7 +476,7 @@ export default function ReportItem() {
               <p className="report-hint">{details.trim() ? "Added to “What we see” above. It’s saved with the report, so owners can match on it." : "Your note appears in “What we see” above and is saved with the report."}</p>
             </div>
 
-            <div className="report-middle-row">
+            <div>
               <div className="report-card">
                 <label className="report-label" htmlFor="found-area">Where did you find it?</label>
                 <div className="report-location">
@@ -418,15 +489,6 @@ export default function ReportItem() {
                 </div>
                 <input className="report-location-detail" aria-label="More detail about where you found it (optional)" maxLength={120} value={locationDetail} onChange={(event) => setLocationDetail(event.target.value)} placeholder={area === OTHER_AREA ? "Where was it? e.g., Oxford Road bus stop" : "More detail (optional), e.g., 2nd floor"} />
               </div>
-              <fieldset className="report-card">
-                <legend>When did you find it?</legend>
-                <div className="report-days">{[["Today", localDate()], ["Yesterday", localDate(1)]].map(([label, value]) => <button key={label} type="button" className={`report-day${date === value ? " is-selected" : ""}`} aria-pressed={date === value} onClick={() => { setDate(value); setMessage(""); }}>{label}</button>)}</div>
-                <div className="report-when-inputs">
-                  <label><span>Date</span><input type="date" required value={date} min={localDate(90)} max={localDate()} onChange={(event) => setDate(event.target.value)} /></label>
-                  <label><span>Time (optional)</span><input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>
-                </div>
-                <p className="report-hint" aria-live="polite">{describeWhen(date, time)}</p>
-              </fieldset>
             </div>
 
             {submittedId ? (

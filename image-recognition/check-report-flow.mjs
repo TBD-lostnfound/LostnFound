@@ -108,6 +108,13 @@ try {
   assert.equal(seen.item_type, "backpack");
   assert.deepEqual(seen.colors, ["black"]);
   assert.equal(seen.detected_text, undefined, "Analysis must not return sensitive text");
+  assert.equal(seen.taken_at, null, "A photo without EXIF has no taken time");
+  const dated = await sharp({ create: { width: 8, height: 8, channels: 3, background: "black" } })
+    .jpeg().withExif({ IFD2: { DateTimeOriginal: "2026:11:17 14:30:00" } }).toBuffer();
+  const datedBody = new FormData();
+  datedBody.append("photo", new Blob([dated], { type: "image/jpeg" }), "dated.jpg");
+  const datedSeen = await (await fetch(`${base}/api/items/analyze`, { method: "POST", body: datedBody })).json();
+  assert.equal(datedSeen.taken_at, "2026-11-17T14:30:00-05:00", "The photo's taken time comes back in campus time");
   assert.equal(await countItems(), before, "Analyzing a photo must not save an item");
   const textOnly = new FormData();
   textOnly.append("photo", new Blob(["x"], { type: "text/plain" }), "a.txt");
@@ -122,8 +129,8 @@ try {
   assert.equal((await upload({ ...noColors, item_type: "spaceship" })).status, 400);
   assert.ok((await search_items({ item_type: "tablet" })).results.some((r) => r.id === retyped.id), "A corrected item shows up in searches for its new type");
 
-  assert.equal(visionCalls, 7);
-  console.log("PASS: upload validation, photo/details persistence, image retrieval, unknown location/time, legacy upload, photo analysis without saving, AI colors when the finder leaves them out, finder item-type corrections, and ranked search integration (fake AI only).");
+  assert.equal(visionCalls, 8);
+  console.log("PASS: upload validation, photo/details persistence, image retrieval, unknown location/time, legacy upload, photo analysis without saving, photo taken time, AI colors when the finder leaves them out, finder item-type corrections, and ranked search integration (fake AI only).");
 } finally {
   if (server) {
     server.closeAllConnections();

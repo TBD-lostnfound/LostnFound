@@ -136,3 +136,20 @@
 .report-type-options .report-type-other { font-weight: 500; }
 .report-link-button { padding: 0; border: 0; background: none; color: var(--fy-ink); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
+.report-ai-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--fy-ink); font-size: 14px; font-weight: 600; }
+.report-ai-when svg { color: var(--fy-subtle); }
+
+/* Date and time editing inside What we see, and the "Are you sure?" check. */
+.report-time-editor { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--fy-line); }
+.report-ai-failed ~ .report-time-editor { border-top: 0; padding-top: 0; }
+.report-confirm { margin-top: 14px; padding: 16px 18px; border-radius: 16px; background: var(--fy-orange-soft); border: 1.5px solid #f3c56f; animation: fy-rise .25s ease-out both; }
+.report-confirm p { margin: 0; color: #5c3a00; font-size: 14px; line-height: 1.5; }
+.report-confirm .report-confirm-title { margin-bottom: 4px; color: var(--fy-ink); font-size: 16px; font-weight: 800; }
+.report-confirm-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.report-confirm-actions .fy-btn { min-height: 44px; padding: 0 18px; font-size: 14px; }
+
+/* Done / Cancel under an open editor. */
+.report-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.report-editor-actions .report-ai-edit { margin-top: 0; }
+.report-editor-done { min-height: 38px; padding: 0 18px; border-radius: 12px; font-size: 13px; }
+
