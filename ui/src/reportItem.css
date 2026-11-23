@@ -104,3 +104,35 @@
 .report-ai-failed + .report-color-editor { margin-top: 14px; padding-top: 0; border-top: 0; }
 .report-add-photo:disabled { opacity: .55; }
 
+/* Confirmation shown after a report is saved. */
+.report-success { display: flex; gap: 18px; padding: 28px; border-radius: 22px; background: #e9f7ef; border: 1.5px solid #9fd9b8; animation: fy-rise .45s ease-out both; }
+.report-success-icon { flex-shrink: 0; color: #0f7a4f; }
+.report-success h2 { margin: 4px 0 8px; font-size: 22px; font-weight: 800; letter-spacing: -.4px; color: var(--fy-ink); }
+.report-success-body > p { margin: 0; color: #2f4a3c; font-size: 15px; line-height: 1.6; }
+.report-success strong { color: var(--fy-ink); }
+.report-success-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.report-success .report-success-ref { margin-top: 16px; color: #557063; font-size: 13px; }
+@media (max-width: 760px) { .report-success { flex-direction: column; padding: 22px; } .report-success-actions .fy-btn { width: 100%; } }
+
+/* The finder's own correction, shown live under the AI's description. */
+.report-ai-note { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--fy-orange-soft); border: 1px solid #f3d29a; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; animation: fy-rise .25s ease-out both; }
+.report-ai-note .report-ai-edited { background: var(--fy-surface); }
+.report-ai-note p { margin: 0; color: var(--fy-ink); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-success-note { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.7); border: 1px solid #b9e3cb; }
+.report-success-note span { display: block; margin-bottom: 4px; color: #557063; font-size: 12px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
+.report-success-note p { margin: 0; color: var(--fy-ink); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Type-to-search for correcting the item type. */
+.report-ai-label { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.report-ai-edit-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.report-ai-edit-row .report-ai-edit { margin-top: 0; }
+.report-type-editor { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--fy-line); }
+.report-ai-failed + .report-type-editor, .report-hint + .report-type-editor { border-top: 0; padding-top: 0; margin-top: 14px; }
+.report-type-label { display: block; margin-bottom: 8px; color: var(--fy-subtle); font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+.report-type-input { width: 100%; }
+.report-type-options { list-style: none; margin: 8px 0 0; padding: 6px; border-radius: 14px; border: 1px solid var(--fy-line); background: var(--fy-surface); box-shadow: 0 10px 24px rgba(21, 23, 41, 0.06); }
+.report-type-options li { padding: 10px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.report-type-options li.is-active { background: var(--fy-orange-soft); color: var(--fy-orange-ink); }
+.report-type-options .report-type-other { font-weight: 500; }
+.report-link-button { padding: 0; border: 0; background: none; color: var(--fy-ink); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+

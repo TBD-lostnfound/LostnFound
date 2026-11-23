@@ -116,9 +116,14 @@ try {
   const { category: _category, colors: _colors, ...noColors } = report;
   const aiColors = await (await upload(noColors)).json();
   assert.deepEqual(aiColors.colors, ["black"], "Without finder colors, the AI's colors are kept");
+  const retyped = await (await upload({ ...noColors, item_type: "tablet" })).json();
+  assert.equal(retyped.item_type, "tablet", "The finder's item type replaces the AI's");
+  assert.equal(retyped.category, "electronics");
+  assert.equal((await upload({ ...noColors, item_type: "spaceship" })).status, 400);
+  assert.ok((await search_items({ item_type: "tablet" })).results.some((r) => r.id === retyped.id), "A corrected item shows up in searches for its new type");
 
-  assert.equal(visionCalls, 6);
-  console.log("PASS: upload validation, photo/details persistence, image retrieval, unknown location/time, legacy upload, photo analysis without saving, AI colors when the finder leaves them out, and ranked search integration (fake AI only).");
+  assert.equal(visionCalls, 7);
+  console.log("PASS: upload validation, photo/details persistence, image retrieval, unknown location/time, legacy upload, photo analysis without saving, AI colors when the finder leaves them out, finder item-type corrections, and ranked search integration (fake AI only).");
 } finally {
   if (server) {
     server.closeAllConnections();

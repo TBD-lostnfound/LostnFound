@@ -44,10 +44,12 @@ export const Extraction = z.strictObject({
 export type Extraction = z.infer<typeof Extraction>;
 
 // Finder-entered facts stay separate from the vision model's observations.
-// Category and colors are optional: when the finder leaves them out, the vision model's values are used.
+// Category, colors and item_type are optional: when the finder leaves them out, the vision model's values are used.
 export const FinderReport = z.object({
   category: z.enum(["Electronics", "Bag", "Keys", "ID / Card", "Clothing", "Bottle", "Other"]).optional(),
   colors: z.array(z.enum([...COLORS, "multicolor"])).min(1).max(16).optional(),
+  // The finder's correction of what the item is; replaces the vision model's item_type.
+  item_type: z.enum(ITEM_TYPES).optional(),
   color_description: z.string().trim().max(100),
   found_at: z.union([z.iso.date(), z.iso.datetime({ offset: true })]),
   location: z.string().trim().min(1).max(200),
