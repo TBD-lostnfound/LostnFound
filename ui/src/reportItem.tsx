@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Camera, CircleCheck, MapPin, Pencil, Plus, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { ArrowRight, Camera, CircleCheck, Clock3, MapPin, Pencil, Plus, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
 import "./reportItem.css";
 
 // Same campus areas as the agent searches (image-recognition/src/pipeline/areas.ts). Picking one of
@@ -386,6 +386,11 @@ export default function ReportItem() {
                     {colorsEdited && <span className="report-ai-edited">Changed by you</span>}
                   </div>
                   <p className="report-ai-caption">{analysis.caption}</p>
+                  <p className="report-ai-when">
+                    <Clock3 size={15} aria-hidden="true" />
+                    <span>Found {describeWhen(date, time).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}</span>
+                    {timeFromPhoto && <span className="report-ai-edited">From your photo</span>}
+                  </p>
                   <div className="report-ai-edit-row">
                     {!editingType && (
                       <button type="button" className="report-ai-edit" onClick={() => setEditingType(true)}><Pencil size={14} aria-hidden="true" />Edit item type</button>

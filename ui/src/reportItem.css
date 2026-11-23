@@ -138,4 +138,6 @@
 
 /* "From your photo" next to When did you find it? */
 .report-legend-badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--fy-orange-soft); color: var(--fy-orange-ink); font-size: 11px; font-weight: 800; letter-spacing: .3px; text-transform: none; vertical-align: 1px; }
+.report-ai-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--fy-ink); font-size: 14px; font-weight: 600; }
+.report-ai-when svg { color: var(--fy-subtle); }
 
