@@ -334,6 +334,12 @@ export default function ReportItem() {
                     {area && area !== OTHER_AREA ? <> when they search for things lost near <strong>{area}</strong></> : " when they search"}.
                     Thanks for helping get it back to them.
                   </p>
+                  {details.trim() && (
+                    <div className="report-success-note">
+                      <span>Your note was saved with it</span>
+                      <p>{details.trim()}</p>
+                    </div>
+                  )}
                   <div className="report-success-actions">
                     <button type="button" className="fy-btn fy-btn-primary" onClick={resetForm}><Plus size={17} aria-hidden="true" />Report another item</button>
                     <a className="fy-btn fy-btn-secondary" href="/">Back to home</a>

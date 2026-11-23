@@ -118,4 +118,7 @@
 .report-ai-note { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--fy-orange-soft); border: 1px solid #f3d29a; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; animation: fy-rise .25s ease-out both; }
 .report-ai-note .report-ai-edited { background: var(--fy-surface); }
 .report-ai-note p { margin: 0; color: var(--fy-ink); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-success-note { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.7); border: 1px solid #b9e3cb; }
+.report-success-note span { display: block; margin-bottom: 4px; color: #557063; font-size: 12px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
+.report-success-note p { margin: 0; color: var(--fy-ink); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 
