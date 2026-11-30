@@ -1,4 +1,4 @@
-// /demo/claim?item=…: where the real assistant's "This might be mine" lands.
+// /demo/claim?item=…: where the assistant's "This might be mine" lands (no item = "Keep looking and email me").
 // It carries what the person told the assistant, asks them to sign in (demo student) if needed,
 // then saves the search to their account and tells the admin, like the demo assistant does.
 import { useEffect, useState } from "react";
@@ -25,13 +25,15 @@ export default function ClaimHandoff() {
         category: categoryOf(type), lostArea: q.get("area") || "Not sure",
         lostWhen: (q.get("when") || new Date().toISOString()).slice(0, 10), description: q.get("details") ?? "",
       });
-      claimItem(d, id, itemId);
+      if (itemId) claimItem(d, id, itemId);
     });
     const desk = deskById(s, item?.deskId);
-    toast(item?.stage === "reported" || !desk ? "Saved. We'll tell the admin as soon as it's handed in." : `Saved and sent to the ${adminName(desk)}.`);
+    toast(!itemId ? "Saved to My items. We'll email you when an admin has something like it."
+      : item?.stage === "reported" || !desk ? "Saved. We'll tell the admin as soon as it's handed in." : `Saved and sent to the ${adminName(desk)}.`);
     navigate(`/demo/account/items/${id}`);
   };
-  useEffect(() => { if (item && s.session?.role === "student") finish(); }, [Boolean(item), s.session?.role]);
+  const ready = Boolean(item) || !itemId; // "keep looking" has no item to wait for
+  useEffect(() => { if (ready && s.session?.role === "student") finish(); }, [ready, s.session?.role]);
 
   return (
     <div className="pt-app">
@@ -39,8 +41,12 @@ export default function ClaimHandoff() {
         <a href="/" className="fy-logo pt-logo" aria-label="FoundYou home"><span className="fy-logo-icon" aria-hidden="true"><Search size={18} strokeWidth={2.4} /></span>FoundYou</a>
       </div></header>
       <main id="pt-main" className="pt-main">
-        <h1 tabIndex={-1}>This might be yours</h1>
-        {!item ? (looked
+        <h1 tabIndex={-1}>{itemId ? "This might be yours" : "Keep looking"}</h1>
+        {!itemId ? <>
+            <p className="pt-lead">We'll save your search and email you when a lost and found admin has something like it.</p>
+            {s.session?.role !== "student" && <InlineSignIn reason="To keep looking and email you" onSignedIn={finish} onCancel={() => history.back()} />}
+          </>
+        : !item ? (looked
           ? <p className="pt-lead">We couldn't find that item. It may have been returned already. <Link to="/demo/lost">Search again</Link></p>
           : <p className="pt-lead" role="status">Loading…</p>)
           : <>

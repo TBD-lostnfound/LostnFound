@@ -18,13 +18,13 @@ type Step = { icon: LucideIcon; title: string; text: string };
 const lostSteps: Step[] = [
   { icon: LayoutGrid, title: "Pick a category", text: "Bookbag, laptop, keys and more. It narrows the search to the right kind of item." },
   { icon: MessageCircle, title: "Describe it to the agent", text: "Tell the FoundYou Agent the color, any unique details, and where you last had it." },
-  { icon: ShieldCheck, title: "Check matches and verify", text: "Review possible matches, send private identifying details, and collect it after the finder approves your claim." },
+  { icon: ShieldCheck, title: "Check matches and verify", text: "Review possible matches. If one looks like yours, the lost and found admin checks it with you before you collect it." },
 ];
 
 const foundSteps: Step[] = [
   { icon: Camera, title: "Snap a photo", text: "Take a picture of the item or upload one. We help identify what it is." },
   { icon: MapPin, title: "Add where and when", text: "Check the identification and colors, then confirm where and when you found it." },
-  { icon: UserCheck, title: "The owner finds it", text: "When the owner searches, your report shows up as a match. Signed-in searchers can compare a small photo preview. Full-size photos and pickup details unlock after claim approval." },
+  { icon: UserCheck, title: "The owner finds it", text: "Hand the item to any lost and found location. When the owner searches, it shows up as a match, and the admin takes it from there. You never have to meet the owner." },
 ];
 
 function StepList({ steps }: { steps: Step[] }) {
@@ -112,7 +112,7 @@ export default function Home() {
 
       <footer className="home-footer">
         <span>FoundYou · Campus lost and found</span>
-        <span>Small photo previews require sign-in. Full-size photos and pickup details unlock after approval.</span>
+        <span>Private photos stay hidden until a lost and found admin checks it’s yours.</span>
       </footer>
     </main>
   );

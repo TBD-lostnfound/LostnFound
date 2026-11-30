@@ -1,4 +1,4 @@
-// Demo mode for the class showcase (DEMO_MODE=true).
+// Demo mode for the class showcase. On by default; DEMO_MODE=false turns it off.
 // - No real sign-ups: everyone uses one of two shared demo accounts, started with one click.
 // - Reported items and photos are real and stored as usual, so people can see their report saved.
 // - The demo admin (the ESC desk) is treated as staff, so it can see full photos for check-in.
@@ -48,11 +48,14 @@ export function registerDemo(accounts: Hono) {
   });
 }
 
-/** Delete demo reports (and anything attached to them) once they're older than the keep period. */
+/** Delete demo reports (and anything attached to them) once they're older than the keep period.
+ *  Only reports made through the demo accounts: anything stored before demo mode is never touched. */
 export async function cleanupDemoItems(now = Date.now()) {
   if (!config.demoMode) return 0;
   const cutoff = now - config.demoKeepDays * 86400000;
-  const old = (await readState()).items.filter((i) => Date.parse(i.system.created_at) < cutoff).map((i) => i.id);
+  const demoOwners = new Set<string>([DEMO_USERS.student.id, DEMO_USERS.admin.id]);
+  const old = (await readState()).items
+    .filter((i) => demoOwners.has(i.owner_id ?? "") && Date.parse(i.system.created_at) < cutoff).map((i) => i.id);
   if (!old.length) return 0;
   await transaction((s) => {
     const gone = new Set(old);

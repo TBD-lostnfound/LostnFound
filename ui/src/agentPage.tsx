@@ -8,7 +8,7 @@ import {
   SendHorizontal,
 } from "lucide-react";
 import "./agentPage.css";
-import { api, loadDraft, saveDraft, clearDraft, session } from "./api";
+import { api, loadDraft, saveDraft, clearDraft } from "./api";
 import { useAccountLink } from "./accountLink";
 import { categories } from "./categories";
 
@@ -58,10 +58,11 @@ function itemPhoto(url: string | undefined, id: string) {
   }
 }
 
-// Demo mode: "This might be mine" hands the match and what the person told the assistant to the demo
-// account, where the lost and found admin checks it with them (see ui/src/demo/ClaimHandoff.tsx).
-function claimLink(itemId: string, itemType: string, args: Record<string, unknown> | null) {
-  const q = new URLSearchParams({ item: itemId, type: String(args?.item_type ?? itemType) });
+// "This might be mine" / "Keep looking" hand the match (if any) and what the person told the assistant to
+// their account, where the lost and found admin checks it with them (see ui/src/demo/ClaimHandoff.tsx).
+function claimLink(itemId: string | null, itemType: string, args: Record<string, unknown> | null) {
+  const q = new URLSearchParams({ type: String(args?.item_type ?? itemType) });
+  if (itemId) q.set("item", itemId);
   if (typeof args?.area === "string" && args.area) q.set("area", args.area);
   if (typeof args?.lost_after === "string") q.set("when", args.lost_after);
   if (typeof args?.keywords === "string" && args.keywords) q.set("details", args.keywords);
@@ -73,7 +74,6 @@ function capitalize(text: string) {
 }
 
 export default function AgentPage() {
-  const demo = Boolean((session() as { demo?: boolean }).demo);
   const account = useAccountLink();
   const categoryId = new URLSearchParams(window.location.search).get(
     "category",
@@ -94,8 +94,6 @@ export default function AgentPage() {
   const [searchArgs, setSearchArgs] = useState<Record<string, unknown> | null>(
     null,
   );
-  const [alerts, setAlerts] = useState(false);
-  const [savedNotice, setSavedNotice] = useState("");
   const [broaden, setBroaden] = useState(false);
   useEffect(() => {
     if (messages.length || history.length)
@@ -198,7 +196,6 @@ export default function AgentPage() {
       if (search) {
         const args = search.arguments;
         setSearchArgs(args);
-        setSavedNotice("");
         setBroaden(Boolean(search.result?.broader_search_available));
         const colors: string[] = Array.isArray(args.colors) ? args.colors : [];
         const swatches = colors.flatMap((c) =>
@@ -289,33 +286,8 @@ export default function AgentPage() {
           </button>
           {searchArgs && (
             <div className="save-search">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={alerts}
-                  onChange={(e) => setAlerts(e.target.checked)}
-                />{" "}
-                Alert me inside FoundYou when matches arrive
-              </label>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await api("/api/account/searches", {
-                      method: "POST",
-                      body: JSON.stringify({ ...searchArgs, alerts }),
-                    });
-                    setSavedNotice(
-                      "Search saved. Check My items for matches and alerts.",
-                    );
-                  } catch (e) {
-                    setSavedNotice((e as Error).message);
-                  }
-                }}
-              >
-                Save this search
-              </button>
-              <p role="status">{savedNotice}</p>
+              <p>No match yet, or none of these?</p>
+              <a href={claimLink(null, String(searchArgs.item_type ?? "other"), searchArgs)}>Keep looking and email me</a>
             </div>
           )}
           {broaden && (
@@ -533,9 +505,7 @@ export default function AgentPage() {
       >
         <h2 id="match-details-title">Possible matches</h2>
         <p>
-          {demo
-            ? "Compare the details and photo preview. If one looks like yours, tap This might be mine. The lost and found admin checks it with you before you collect it."
-            : "Compare the item details and small photo preview. Use Request return to send identifying details that are not visible in the preview. The finder reviews your claim before arranging a return."}
+          Compare the details and photo preview. If one looks like yours, tap This might be mine. The lost and found admin checks it with you before you collect it.
         </p>
         {detailLoading && <p role="status">Loading item photo and details…</p>}
         {details.map((summary) => {
@@ -561,9 +531,7 @@ export default function AgentPage() {
             {item.brand && <p>Brand: {item.brand}</p>}
             {view?.pickup_location && <p>Pickup: {view.pickup_location}</p>}
             <p>Reference: {item.id}</p>
-            {demo
-              ? <a className="fy-btn fy-btn-primary" href={claimLink(item.id, item.item_type, searchArgs)}>This might be mine</a>
-              : <a className="fy-btn fy-btn-primary" href={`/account/messages/pending?claim=${encodeURIComponent(item.id)}`}>Request return</a>}
+            <a className="fy-btn fy-btn-primary" href={claimLink(item.id, item.item_type, searchArgs)}>This might be mine</a>
           </article>
           );
         })}

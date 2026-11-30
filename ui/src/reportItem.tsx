@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { dropOffCode } from "./dropOffCode";
 import { useAccountLink } from "./accountLink";
 import {
   ArrowRight,
@@ -367,7 +368,8 @@ export default function ReportItem() {
     restored?.locationDetail ?? "",
   );
   const [details, setDetails] = useState<string>(restored?.details ?? "");
-  const [sharePreview, setSharePreview] = useState(false);
+  // Students searching see a small preview unless the finder turns it off (names, numbers, private details).
+  const [sharePreview, setSharePreview] = useState(true);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [message, setMessage] = useState("");
@@ -430,7 +432,7 @@ export default function ReportItem() {
     setDraftNotice(false);
     setWhenConfirmed(false);
     setPickup("");
-    setSharePreview(false);
+    setSharePreview(true);
     setPhoto(null);
     setAnalysis(null);
     setAnalyzing(false);
@@ -601,7 +603,6 @@ export default function ReportItem() {
           // A missing time stays unknown rather than becoming an invented noon timestamp.
           found_at: time ? new Date(`${date}T${time}`).toISOString() : date,
           location,
-          pickup_location: pickup.trim(),
           details: details.trim(),
         }),
       );
@@ -998,8 +999,8 @@ export default function ReportItem() {
           <p className="report-privacy">
             <ShieldCheck size={15} aria-hidden="true" />
             <span>
-              If you choose to share a preview, signed-in searchers can see it. Full-size photos
-              and pickup details unlock after claim approval. Avoid including ID numbers or bystanders.
+              Your photo helps the owner recognize it. Photos showing names or card numbers stay hidden
+              until a lost and found admin checks the owner’s answers. Avoid including ID numbers or bystanders.
             </span>
           </p>
         </aside>
@@ -1254,25 +1255,9 @@ export default function ReportItem() {
                 </div>
               </div>
 
-              <div className="report-card">
-                <label className="report-label" htmlFor="pickup-location">
-                  Where is it being held now? (optional)
-                </label>
-                <input
-                  id="pickup-location"
-                  maxLength={200}
-                  value={pickup}
-                  onChange={(e) => setPickup(e.target.value)}
-                  placeholder="e.g., Woodruff Library front desk"
-                />
-                <p className="report-hint">
-                  The pickup location is shared only after you approve a claim.
-                  You can update it from My reports.
-                </p>
-              </div>
             </fieldset>
-            {!submittedId && <div className="report-card"><label><input type="checkbox" checked={sharePreview} onChange={e => setSharePreview(e.target.checked)} /> Share an unedited small photo preview with signed-in searchers</label>
-              <p className="report-hint">Leave this off if the photo contains a name, number, or private detail. After saving, use My reports → Edit search preview to crop or cover details, then share the edited preview. The full photo remains private.</p></div>}
+            {!submittedId && <div className="report-card"><label><input type="checkbox" checked={sharePreview} onChange={e => setSharePreview(e.target.checked)} /> Show a small photo preview to students searching for it</label>
+              <p className="report-hint">Turn this off if the photo shows a name, card number or other private detail. The lost and found admin can still see it and will check the owner’s answers first.</p></div>}
             {submittedId ? (
               <div ref={successCard} className="report-success" role="status">
                 <CircleCheck
@@ -1305,9 +1290,10 @@ export default function ReportItem() {
                     ) : (
                       " when they search"
                     )}
-                    . You can update the pickup location in My reports.
-                    Open Messages to review private claims and reply.
+                    . Now hand it to any lost and found location on FoundYou and show this drop-off code:
                   </p>
+                  <p className="report-success-code" aria-label={`Drop-off code ${dropOffCode(submittedId).split("").join(" ")}`}>{dropOffCode(submittedId)}</p>
+                  <p>If one location is closed, try the nearest open one. Once it’s handed in, your part is done.</p>
                   {details.trim() && (
                     <div className="report-success-note">
                       <span>Your note was saved with it</span>
@@ -1323,8 +1309,8 @@ export default function ReportItem() {
                       <Plus size={17} aria-hidden="true" />
                       Report another item
                     </button>
-                    <a className="fy-btn fy-btn-secondary" href="/account/reports">
-                      My reports — edit and share preview
+                    <a className="fy-btn fy-btn-secondary" href={account.href}>
+                      See it in My items
                     </a>
                   </div>
                   <p className="report-success-ref">

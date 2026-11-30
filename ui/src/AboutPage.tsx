@@ -16,12 +16,12 @@ const problems: Card[] = [
 const differences: Card[] = [
   { icon: MessageCircle, title: "An agent instead of a board", text: "Describe your item in your own words. The FoundYou Agent asks a few questions and searches every campus report for you." },
   { icon: Camera, title: "Photo matching for finders", text: "Finders snap a photo and add where they found it. The app identifies the item, so reporting takes a couple of minutes." },
-  { icon: Lock, title: "Private by design", text: "Signed-in searchers can compare small photo previews. Private identifying details and full-size photos require finder approval." },
+  { icon: Lock, title: "Private by design", text: "Nothing goes on a public board. Owners only talk to the lost and found admin, never the finder, and private photos stay hidden until the admin checks it’s theirs." },
 ];
 
 const safeguards = [
-  { title: "Nothing is posted publicly.", text: "Signed-in users can search summaries and view small photo previews. Private claim answers and full-size photos have separate access controls." },
-  { title: "Small previews help you recognize a possible match.", text: "The finder reviews private identifying details before approving a return. Full-size photos and pickup details require approval." },
+  { title: "Nothing is posted publicly.", text: "Only the assistant searches reports, and only signed-in students see possible matches." },
+  { title: "Private details stay private.", text: "Photos showing names or card numbers stay hidden until the admin checks the owner’s answers. Items are only handed back to their owner, with an Emory ID." },
   { title: "Owners confirm details only they would know", text: "before a return is arranged." },
 ];
 
@@ -147,7 +147,7 @@ export default function AboutPage() {
 
       <footer className="about-footer">
         <span>FoundYou · Campus lost and found</span>
-        <span>Small photo previews require sign-in. Full-size photos and pickup details unlock after approval.</span>
+        <span>Private photos stay hidden until a lost and found admin checks it’s yours.</span>
       </footer>
     </main>
   );

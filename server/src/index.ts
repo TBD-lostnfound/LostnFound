@@ -86,7 +86,10 @@ createServer(async (req, res) => {
     )
       return send(400, { error: "Invalid conversation." });
     const result = await runTurn(messages);
-    if (session.demo) for (const m of result.newMessages) m.content = demoWording(m.content);
+    if (session.demo) {
+      result.reply = demoWording(result.reply);
+      for (const m of result.newMessages) m.content = demoWording(m.content);
+    }
     return send(200, result);
   } catch (e) {
     console.error("Chat failed:", (e as Error).message);

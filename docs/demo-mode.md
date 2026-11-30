@@ -11,20 +11,18 @@ Nobody signs up with a real Emory email, so we don't store students' personal de
 | Photos and previews | "This might be mine", photo questions, messages |
 | The assistant searching reports | Check-in, approvals, ready for pickup, returned |
 
-## Turn it on
+## On by default
 
-Set this on the **image service** (`image-recognition`):
+Demo mode is **on unless `DEMO_MODE=false`** is set on the image service (`image-recognition`), so the live
+site needs no extra configuration. The backend self-checks set `DEMO_MODE=false` because they test real accounts.
 
 ```dotenv
-DEMO_MODE=true
-DEMO_KEEP_DAYS=7   # optional, default 7: reports older than this are deleted every hour
+DEMO_MODE=false    # only to turn demo mode off
+DEMO_KEEP_DAYS=7   # optional, default 7: demo reports older than this are deleted every hour
 ```
 
-Locally: `DEMO_MODE=true npm --prefix image-recognition run dev`, then `npm --prefix ui run dev` and open
-http://localhost:5174/demo.
-
-On Cloud Run, add `DEMO_MODE=true` to the image service's environment (for example with
-`gcloud run services update foundyou-images --update-env-vars=DEMO_MODE=true`).
+Locally: `npm --prefix image-recognition run dev`, `npm --prefix server run dev` (add `MOCK_MODE=true` without an
+AI key) and `npm --prefix ui run dev`, then open http://localhost:5174.
 
 ## What changes in demo mode
 
@@ -34,18 +32,22 @@ On Cloud Run, add `DEMO_MODE=true` to the image service's environment (for examp
 - The demo admin (the ESC desk) is added to the staff list, so it can see full photos.
 - `/found/report` and `/lost/agent` don't show a sign-in wall: visitors quietly use the demo student account.
   A notice asks people not to upload names, card numbers or faces.
-- `/account/*` and `/staff/*` redirect to the demo pages (`/demo/account`, `/demo/admin`).
-- On the assistant page, a match's **Request return** button becomes **This might be mine**. It opens
-  `/demo/claim` with what the person told the assistant, signs them in as the demo student, saves the search
-  and tells the admin. The agent server swaps its "Use Request return…" replies for matching wording
-  (`DEMO_SAY` in `server/src/scope.ts`, applied when the session says `demo: true`).
-- Reports older than `DEMO_KEEP_DAYS` are deleted, with their photos, claims and messages.
+- `/account/*`, `/staff/*`, `/admin` and `/signin` redirect to the student and admin pages under `/demo`.
+- On the assistant page, each match has **This might be mine**, and **Keep looking and email me** saves the
+  search. Both open `/demo/claim` with what the person told the assistant, sign them in as the demo student and
+  save it to My items (telling the admin for a match). The agent server swaps its "Use Request return…" replies
+  for matching wording (`DEMO_SAY` in `server/src/scope.ts`, applied when the session says `demo: true`).
+- The Found form shows a drop-off code after saving; the finder hands the item to any lost and found location.
+- Demo reports older than `DEMO_KEEP_DAYS` are deleted, with their photos, claims and messages. Reports made
+  before demo mode (not owned by a demo account) are never deleted.
 
-Without `DEMO_MODE`, everything works exactly as before, and `/demo` runs on made-up data only.
+The earlier finder↔claimant design (My reports, Messages, staff workspace, Request return) was replaced by this
+design: students only talk to the lost and found admin. Its backend endpoints are still there, unused by the UI.
 
 ## Code
 
 - Backend: `image-recognition/src/demo.ts` (plus small hooks in `config.ts`, `account.ts`, `index.ts`).
-- Website: `ui/src/demo/` (pages), `ui/src/demo/live.ts` (connects to real items), `ui/src/demo/DemoGate.tsx`.
-- Each real report gets a drop-off code made from its id (`dropOffCode` in `live.ts`). It shows in the
-  demo student's "Items you found" and the admin's check-in accepts it.
+- Website: `ui/src/demo/` (student and admin pages), `ui/src/demo/live.ts` (connects to real items),
+  `ui/src/demo/DemoGate.tsx`, `ui/src/accountLink.ts` (header link).
+- Each real report gets a drop-off code made from its id (`ui/src/dropOffCode.ts`). The Found form shows it,
+  it appears in the demo student's "Items you found", and the admin's check-in accepts it.

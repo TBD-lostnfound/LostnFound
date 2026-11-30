@@ -42,8 +42,8 @@ function Home() {
   return <>
     <h1 tabIndex={-1}>Hi {s.student.name.split(" ")[0]}</h1>
     <div className="pt-actions pt-home-actions">
-      <Link to="/demo/lost" className="fy-btn fy-btn-primary"><SearchIcon size={18} aria-hidden="true" />Find a lost item</Link>
-      <Link to={`${BASE}/report`} className="fy-btn fy-btn-secondary"><Plus size={18} aria-hidden="true" />Report a found item</Link>
+      <a href="/lost/category" className="fy-btn fy-btn-primary"><SearchIcon size={18} aria-hidden="true" />Find a lost item</a>
+      <a href="/found/report" className="fy-btn fy-btn-secondary"><Plus size={18} aria-hidden="true" />Report a found item</a>
     </div>
 
     <section aria-labelledby="pt-looking">

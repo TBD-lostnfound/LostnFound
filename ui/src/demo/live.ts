@@ -39,12 +39,8 @@ export const CATEGORY: Record<string, Category> = {
 export const categoryOf = (itemType: string): Category => CATEGORY[itemType] ?? "other";
 const SENSITIVE = new Set(["student_id", "gov_id_or_passport", "other_card", "payment_card", "wallet", "phone", "laptop"]);
 
-/** Every real report gets a stable drop-off code made from its id, so the Found form and check-in agree. */
-export function dropOffCode(id: string) {
-  let h = 0;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return `F-${String(1000 + (h % 9000))}`;
-}
+export { dropOffCode } from "../dropOffCode";
+import { dropOffCode } from "../dropOffCode";
 
 type PublicItem = { id: string; item_type: string; colors: string[]; brand?: string | null; area: string; found_at: string; description: string };
 

@@ -121,7 +121,7 @@ export function SignIn() {
         <button className="fy-btn fy-btn-primary pt-block" type="submit">Email me a code</button>
       </form>
       <p className="pt-auth-foot">First time here? Signing in creates your account.</p>
-      <p className="pt-auth-foot"><Link to="/demo/lost">Lost something? Ask the assistant, no account needed</Link></p>
+      <p className="pt-auth-foot"><a href="/lost/category">Lost something? Ask the assistant, no account needed</a></p>
       <section className="pt-demo-accounts" aria-labelledby="pt-demo-h">
         <h2 id="pt-demo-h">Try it with a demo account</h2>
         <p className="pt-hint">No email needed. Demo accounts are shared and reset regularly, so don't enter anything personal.</p>
