@@ -475,6 +475,7 @@
 .agent-detail-dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .agent-detail-dialog article { padding: 18px 0; border-bottom: 1px solid var(--fy-line); }
 .agent-detail-dialog img { width: 100%; max-height: 300px; object-fit: contain; border-radius: 12px; }
+.agent-detail-dialog img.agent-preview-photo { display: block; width: min(100%, 320px); max-height: 240px; margin: 0 auto 14px; padding: 8px; background: var(--fy-surface-soft); border: 1px solid var(--fy-line); }
 .agent-detail-dialog .fy-btn { margin-top: 18px; }
 .agent-see-all-button:disabled { opacity: .5; cursor: default; }
 

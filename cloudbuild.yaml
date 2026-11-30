@@ -70,8 +70,8 @@ steps:
       - --allow-unauthenticated
       - --max-instances=1
       - --memory=1Gi
-      - --set-env-vars=GCS_BUCKET=${_BUCKET},PUBLIC_ORIGIN=${_PUBLIC_ORIGIN},STAFF_USER_IDS=${_STAFF_USER_IDS}
-      - --set-secrets=OPENROUTER_API_KEY=openrouter-api-key:latest,IMAGE_SERVICE_TOKEN=foundyou-service-token:latest
+      - --update-env-vars=^~^GCS_BUCKET=${_BUCKET}~PUBLIC_ORIGIN=${_PUBLIC_ORIGIN}~STAFF_USER_IDS=${_STAFF_USER_IDS}
+      - --update-secrets=OPENROUTER_API_KEY=openrouter-api-key:latest,IMAGE_SERVICE_TOKEN=foundyou-service-token:latest
     waitFor: [push]
 
   # 4. Agent: needs the photo reader's URL. Real AI, using the same key as the photo reader.

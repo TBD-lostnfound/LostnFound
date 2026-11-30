@@ -1,0 +1,29 @@
+.dashboard-hero--messages .robot-chat-scene { height: 290px; }
+.robot-chat-art { display: block; width: 100%; height: 100%; overflow: visible; font-family: inherit; }
+.robot-bob { animation: robot-chat-bob 6s ease-in-out infinite; }
+.robot-bob--claimant { animation-delay: -3s; }
+.robot-wave { transform-box: fill-box; transform-origin: center top; animation: robot-chat-wave 6s ease-in-out infinite; }
+.robot-bob--claimant .robot-wave { animation-name: robot-chat-wave-left; animation-delay: -3s; }
+.robot-resting-arm { transform-box: fill-box; transform-origin: center top; transform: rotate(8deg); }
+.robot-eyes { transform-box: fill-box; transform-origin: center; animation: robot-chat-blink 6s ease-in-out infinite; }
+.robot-bob--claimant .robot-eyes { animation-delay: -2.5s; }
+.robot-speech { animation: robot-chat-speech 6s ease-in-out infinite; }
+.robot-speech--claimant { animation-delay: -3s; }
+.robot-typing circle { animation: robot-chat-dot 2s ease-in-out infinite; }
+.robot-typing circle:nth-child(2) { animation-delay: .25s; }
+.robot-typing circle:nth-child(3) { animation-delay: .5s; }
+.robot-role { fill: #dfd6ee; font-size: 12px; font-weight: 750; letter-spacing: .04em; }
+.robot-role--finder { fill: #ffda95; }
+.dashboard-hero[data-motion="paused"] .robot-chat-scene * { animation-play-state: paused; }
+@keyframes robot-chat-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes robot-chat-wave { 0%, 35%, 100% { transform: rotate(0); } 50%, 65% { transform: rotate(-20deg); } 58% { transform: rotate(-12deg); } }
+@keyframes robot-chat-wave-left { 0%, 35%, 100% { transform: rotate(0); } 50%, 65% { transform: rotate(20deg); } 58% { transform: rotate(12deg); } }
+@keyframes robot-chat-blink { 0%, 42%, 46%, 100% { transform: scaleY(1); } 44% { transform: scaleY(.15); } }
+@keyframes robot-chat-speech { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes robot-chat-dot { 0%, 80%, 100% { opacity: .35; } 40% { opacity: 1; } }
+@media (max-width: 660px) {
+  .dashboard-hero--messages .robot-chat-scene { width: 300px; max-width: 100%; height: 235px; transform: none; margin: 10px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .robot-chat-scene *, .robot-chat-scene *::before, .robot-chat-scene *::after { animation: none !important; }
+}

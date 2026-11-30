@@ -20,9 +20,12 @@ The website calls relative paths like `/api/chat`. On a laptop, the Vite dev ser
 
 ## Reliability, accounts, and returns
 
+The [dashboard and messaging guide](docs/dashboards-and-messages.md) describes
+the separate My reports and Messages pages, including private finder/claimant chat.
+
 Read [the upgrade and setup guide](docs/upgrade.md) before deploying this version. It adds account
 sign-in, private claims, finder-managed reports, saved searches, in-app alerts, and browser drafts.
-Safe item summaries require sign-in; photos and pickup locations require an approved claim or finder/staff access.
+Signed-in searchers can view item summaries and small photo previews. Full-size photos and pickup locations require an approved claim or finder/staff access.
 
 ## Run it locally
 
@@ -55,3 +58,8 @@ Every push to `main` deploys all three services to Google Cloud Run automaticall
 
 - Work on a branch, and merge into `main` with a pull request. Merging to `main` puts changes on the live site.
 - Pull `main` before you start, so you are working on the latest code.
+
+Messaging upgrades: [campus email, optional notifications, preview privacy, contact controls, pickup and handoff](docs/community-upgrade.md).
+
+Personal dashboards and the protected `/staff` operations workspace are documented
+in [staff-workspace.md](docs/staff-workspace.md).

@@ -1,6 +1,6 @@
 > This version adds account sign-in and the `/account` dashboard. Read [the upgrade guide](../docs/upgrade.md)
 > for current access controls, environment variables, migration, alerts, and smoke tests. Older design notes
-> below describe the initial reporting/search UI; private photos now require a finder-approved claim.
+> below describe the initial reporting/search UI; signed-in searchers can view small previews, while full-size photos and private pickup details require finder-approved access.
 
 # Website UI
 
@@ -65,3 +65,13 @@ npm --prefix image-recognition run selfcheck
 ```
 
 Both selfchecks use fake responses; the report-flow check also uses temporary storage and performs no paid AI requests. For a manual smoke test, start all three services, submit a sample photo with a known campus location and no time, check that the form shows a reference, search for it in chat, and open its match card. Check retry behavior with the image service stopped. Sign-in, claim confirmation, and notifications remain separate work; use sample photos because access controls are not implemented yet.
+
+Account settings are at `/account/reports/settings`. Messages include contact
+controls, read receipts, expiring typing activity, approved pickup proposals and
+handoff codes. My reports includes a crop/privacy-cover editor for search previews.
+Email setup and manual checks are in [community-upgrade.md](../docs/community-upgrade.md).
+
+Staff use a separate workspace at `/staff` with overview, safety, claims, campus
+inventory, cases and returns pages. `/account/reports/staff` is a compatibility
+entry to that workspace. Personal dashboards now show only the user's own activity,
+even for staff. See [staff-workspace.md](../docs/staff-workspace.md).

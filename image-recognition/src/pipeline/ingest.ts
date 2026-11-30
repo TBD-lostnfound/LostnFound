@@ -55,8 +55,9 @@ export function notify(s: State) {
 }
 export function applyReport(item: Item, report: FinderReport) {
   item.finder_report = report;
+  if (report.share_preview !== undefined) item.preview_hidden = !report.share_preview;
   item.found_at = report.found_at;
-  item.pickup_location = report.pickup_location ?? "";
+  item.pickup_location = item.custody && !item.custody.releasedAt ? item.custody.desk : report.pickup_location ?? "";
   const location = report.location.toLowerCase();
   item.area =
     CAMPUS_AREAS.find(

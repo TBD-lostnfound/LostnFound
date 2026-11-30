@@ -1,48 +1,21 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, clearAccountDrafts, session } from "./api";
 import "./account.css";
-type Item = {
-  id: string;
-  item_type: string;
-  colors: string[];
-  brand?: string | null;
-  caption?: string;
-  description?: string;
-  area?: string;
-  found_at: string;
-  image_url?: string;
-  pickup_location?: string;
-  revision?: number;
-  analysis_status?: string;
-  finder_report?: Record<string, any>;
-  system?: { status: string };
-};
-type Claim = {
-  id: string;
-  itemId: string;
-  evidence: string;
-  status: string;
-  isFinder: boolean;
-  item?: Item;
-};
-type Search = {
-  id: string;
-  item_type: string;
-  keywords: string;
-  area: string;
-  colors: string[];
-  alerts: boolean;
-};
-type Alert = { id: string; itemId: string; read: boolean; item?: Item };
-type Dashboard = {
-  items: Item[];
-  claims: Claim[];
-  searches: Search[];
-  alerts: Alert[];
-  user: { id: string; username: string; staff: boolean };
-  unassignedCount: number;
-};
-export default function AccountPage() {
+import type { Item, Dashboard } from "./accountTypes";
+import AccountSettings from "./AccountSettings";
+import PreviewEditor from "./PreviewEditor";
+import "./community.css";
+import DashboardNav from "./DashboardNav";
+import ClaimInbox from "./ClaimInbox";
+import DashboardHero from "./DashboardHero";
+import DashboardSections from "./DashboardSections";
+import { defaultMessageSection, isMessageSection, isReportSection, reportSections,
+  accountRoute, reportClaimsPath, reportsInSection, type DashboardView } from "./dashboardViews";
+import "./dashboardSections.css";
+export default function AccountPage({ section, initialView }: {
+  section: "reports" | "messages"; initialView?: DashboardView;
+}) {
+  const messagesPage = section === "messages";
   const [data, setData] = useState<Dashboard | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -51,15 +24,21 @@ export default function AccountPage() {
       new URLSearchParams(location.search).get("claim") ?? "",
     ),
     [evidence, setEvidence] = useState(""),
+    [previewItem, setPreviewItem] = useState<Item | null>(null),
     [editing, setEditing] = useState<Item | null>(null),
     [report, setReport] = useState<Record<string, any>>({}),
     [types, setTypes] = useState<{ value: string; label: string }[]>([]),
-    [view, setView] = useState<Item[]>([]),
-    [staffItem, setStaffItem] = useState(""),
-    [staffUser, setStaffUser] = useState("");
-  const reload = async () => {
+    [view, setView] = useState<Item[]>([]);
+  const params = new URLSearchParams(location.search);
+  const routeView = accountRoute(location.pathname.replace(/\/+$/, ""), params)?.view ?? initialView;
+  const messageView = isMessageSection(routeView) ? routeView : defaultMessageSection(data?.claims ?? [], params);
+  const reportView = isReportSection(routeView) ? routeView : "all";
+  const activeView = messagesPage ? messageView : reportView;
+  const showReports = !messagesPage && !["searches", "staff", "settings"].includes(reportView);
+  const items = reportsInSection(data?.items ?? [], reportView);
+  const reload = useCallback(async () => {
     setData(await api("/api/account/dashboard"));
-  };
+  }, []);
   useEffect(() => {
     reload().catch((e) => setError(e.message));
     api("/api/items/types")
@@ -91,7 +70,7 @@ export default function AccountPage() {
     ) {
       setEvidence("");
       setClaimId("");
-      history.replaceState(null, "", "/account");
+      location.assign(`/account/messages/pending?report=${encodeURIComponent(claimId)}`);
     }
   }
   const edit = (item: Item) => {
@@ -109,11 +88,13 @@ export default function AccountPage() {
     });
   };
   return (
-    <main className="account-shell account-wide">
+    <main className="account-shell account-wide account-dashboard">
       <nav className="account-actions">
         <a href="/">FoundYou home</a>
         <a href="/found/report">Report an item</a>
         <a href="/lost/category">Find an item</a>
+        <a href="/account/reports/settings">Account settings</a>
+        {data?.user.staff && <a href="/staff">Staff workspace</a>}
         <button
           onClick={async () => {
             try {
@@ -128,11 +109,13 @@ export default function AccountPage() {
           Sign out
         </button>
       </nav>
-      <h1>My reports and returns</h1>
-      <p>
-        Signed in as {session().user?.username}. Your account ID:{" "}
-        <code>{session().user?.id}</code>
-      </p>
+      <DashboardNav current={section} unread={data?.claims.reduce((n, c) => n + c.unreadCount, 0) ?? 0} />
+      <DashboardHero section={section} data={data} activeView={activeView} />
+      <DashboardSections section={section} activeView={activeView} data={data} />
+      <details className="account-identity"><summary>Signed in as {session().user?.username}</summary>
+        {data?.user.campusVerified && <p><span className="campus-badge">✓ Campus email verified</span> Mailbox control only.</p>}
+        <p>Your account ID: <code>{session().user?.id}</code></p>
+      </details>
       {error && (
         <p role="alert" className="account-error">
           {error}
@@ -142,10 +125,10 @@ export default function AccountPage() {
       <button onClick={() => reload().catch((e) => setError(e.message))}>
         Refresh
       </button>
-      <section className="account-card">
-        <h2>Request an item’s return</h2>
+      {messagesPage && messageView === "pending" && <details className="account-card new-claim" open={Boolean(claimId)}>
+        <summary>Request an item’s return</summary>
         <p>
-          Describe something only the owner would know. Your answer is visible
+          Describe something only the owner would know that is not visible in the photo preview. Your answer is visible
           only to you, the finder, and configured campus staff. A person reviews
           the claim; AI does not approve it.
         </p>
@@ -167,37 +150,42 @@ export default function AccountPage() {
               maxLength={2000}
               value={evidence}
               onChange={(e) => setEvidence(e.target.value)}
-              placeholder="A unique mark, contents, or another detail you remember. Avoid passwords or full ID numbers."
+              placeholder="Contents or a detail not visible in the preview. Avoid passwords or full ID numbers."
             />
           </label>
           <button disabled={busy} className="fy-btn fy-btn-primary">
             Send private claim
           </button>
         </form>
-      </section>
-      <section>
-        <h2>Items I reported</h2>
+      </details>}
+      {!messagesPage && reportView === "settings" && <AccountSettings />}
+      {previewItem && <PreviewEditor item={data?.items.find(i => i.id === previewItem.id) ?? previewItem} onSaved={reload} onClose={() => setPreviewItem(null)} />}
+      {showReports && <section>
+        <h2>{reportSections[reportView]}</h2>
         <p>
-          Manual reports are saved immediately. Photo analysis retries while the
-          service is running; you can also process a queued report here.
+          {reportView === "returned" ? "Items you marked returned stay here for your records. Their conversations remain under Messages → Returned items." :
+            reportView === "withdrawn" ? "Reports you removed from search stay here for your records." :
+            "Manage your uploaded reports here. You can edit details, process pending photo analysis, or mark an item returned."}
         </p>
-        <button
+        {["all", "available"].includes(reportView) && <button
           disabled={busy}
           onClick={() => action("/api/account/queue/process")}
         >
           Process my next pending analysis
-        </button>
-        {data && !data.items.length && <p>You have no reports yet.</p>}
-        {data?.items.map((item) => (
-          <article className="account-card" key={item.id}>
+        </button>}
+        {data && !items.length && <p>{reportView === "all" ? "You have no reports yet." : `No ${reportSections[reportView].toLowerCase()} yet.`}</p>}
+        <div className="dashboard-report-grid">
+        {items.map((item) => (
+          <article className="account-card dashboard-report" data-status={item.system?.status} key={item.id}>
             <h3>
               {item.colors.join(" ")} {item.item_type.replace(/_/g, " ")}
             </h3>
             <p>
-              Reference: {item.id} · {item.system?.status} · Analysis:{" "}
+              Reference: {item.id} · {item.system?.status === "resolved" ? "returned" : item.system?.status} · Analysis:{" "}
               {item.analysis_status ?? "complete"}
             </p>
             <p>{item.caption}</p>
+            {item.custody && !item.custody.releasedAt && <p className="conversation-hint">Held at {item.custody.desk}. Campus staff manage the return at this desk.</p>}
             <p>
               Found: {item.found_at} ·{" "}
               {item.finder_report?.location ?? item.area}
@@ -214,11 +202,15 @@ export default function AccountPage() {
               />
             )}
             <div className="account-actions">
+              <a className="account-thread-link" href={reportClaimsPath(data?.claims ?? [], item.id)}>
+                Claims & messages ({data?.claims.filter(c => c.itemId === item.id).length ?? 0})
+              </a>
+              <button disabled={busy} onClick={() => { setPreviewItem(item); setEditing(null); }}>Edit search preview</button>
               <button disabled={busy} onClick={() => edit(item)}>
                 Edit report
               </button>
               <button
-                disabled={busy || item.system?.status !== "available"}
+                disabled={busy || item.system?.status !== "available" || Boolean(item.custody && !item.custody.releasedAt)}
                 onClick={() =>
                   action(`/api/account/items/${item.id}`, "PATCH", {
                     revision: item.revision ?? 1,
@@ -229,7 +221,7 @@ export default function AccountPage() {
                 Withdraw duplicate / remove
               </button>
               <button
-                disabled={busy || item.system?.status !== "available"}
+                disabled={busy || item.system?.status !== "available" || Boolean(item.custody && !item.custody.releasedAt)}
                 onClick={() =>
                   action(`/api/account/items/${item.id}`, "PATCH", {
                     revision: item.revision ?? 1,
@@ -237,7 +229,7 @@ export default function AccountPage() {
                   })
                 }
               >
-                Mark returned
+                Mark returned manually
               </button>
               {item.analysis_status === "failed" && (
                 <button
@@ -252,8 +244,9 @@ export default function AccountPage() {
             </div>
           </article>
         ))}
-      </section>
-      {editing && (
+        </div>
+      </section>}
+      {showReports && editing && (
         <section className="account-card">
           <h2>Edit report {editing.id}</h2>
           <form
@@ -350,67 +343,11 @@ export default function AccountPage() {
           </form>
         </section>
       )}
-      <section>
-        <h2>Claims and returns</h2>
-        {data?.claims.map((c) => (
-          <article className="account-card" key={c.id}>
-            <h3>
-              {c.isFinder ? "Claim on your report" : "Your claim"} · {c.status}
-            </h3>
-            <p>Item: {c.itemId}</p>
-            <p className="private-answer">Private answer: {c.evidence}</p>
-            <div className="account-actions">
-              {c.isFinder && c.status === "pending" && (
-                <>
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      action(`/api/account/claims/${c.id}`, "PATCH", {
-                        action: "approve",
-                      })
-                    }
-                  >
-                    Approve after checking evidence
-                  </button>
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      action(`/api/account/claims/${c.id}`, "PATCH", {
-                        action: "reject",
-                      })
-                    }
-                  >
-                    Reject claim
-                  </button>
-                </>
-              )}
-              {c.isFinder && c.status === "approved" && (
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    action(`/api/account/claims/${c.id}`, "PATCH", {
-                      action: "returned",
-                    })
-                  }
-                >
-                  Confirm handoff — mark returned
-                </button>
-              )}
-              {!c.isFinder && ["approved", "returned"].includes(c.status) && (
-                <button
-                  onClick={() =>
-                    api(`/api/account/claims/${c.id}/item`)
-                      .then((x) => setView([x.item]))
-                      .catch((e) => setError(e.message))
-                  }
-                >
-                  View approved photo and pickup location
-                </button>
-              )}
-            </div>
-          </article>
-        ))}
-      </section>
+      {messagesPage && data && <ClaimInbox claims={data.claims} view={messageView} busy={busy} onAction={action}
+        onRefresh={reload} onError={setError} onView={item => setView([item])} />}
+      {!messagesPage && reportView === "searches" && <section className="search-alerts">
+        <h2>Saved searches & alerts</h2>
+        <p>{data?.alerts.filter(a => !a.read).length ?? 0} new match alerts.</p>
       <section>
         <h2>Saved searches</h2>
         <p>
@@ -471,8 +408,7 @@ export default function AccountPage() {
             {a.item && (
               <button
                 onClick={() => {
-                  setClaimId(a.itemId);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
+                  location.assign(`/account/messages/pending?claim=${encodeURIComponent(a.itemId)}`);
                 }}
               >
                 Request return
@@ -481,6 +417,7 @@ export default function AccountPage() {
           </article>
         ))}
       </section>
+      </section>}
       {view.length > 0 && (
         <section className="account-card">
           <h2>Item details</h2>
@@ -499,8 +436,7 @@ export default function AccountPage() {
               <p>Reference: {item.id}</p>
               <button
                 onClick={() => {
-                  setClaimId(item.id);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
+                  location.assign(`/account/messages/pending?claim=${encodeURIComponent(item.id)}`);
                 }}
               >
                 Request return
@@ -510,43 +446,7 @@ export default function AccountPage() {
           <button onClick={() => setView([])}>Close details</button>
         </section>
       )}
-      {data?.user.staff && (
-        <section className="account-card">
-          <h2>Staff: assign older reports</h2>
-          <p>
-            {data.unassignedCount} older reports have no account owner. Confirm
-            the finder before assigning a report.
-          </p>
-          <form
-            className="account-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              action("/api/account/staff/assign", "POST", {
-                itemId: staffItem,
-                userId: staffUser,
-              });
-            }}
-          >
-            <label>
-              Report reference
-              <input
-                required
-                value={staffItem}
-                onChange={(e) => setStaffItem(e.target.value)}
-              />
-            </label>
-            <label>
-              Finder account ID
-              <input
-                required
-                value={staffUser}
-                onChange={(e) => setStaffUser(e.target.value)}
-              />
-            </label>
-            <button disabled={busy}>Assign finder</button>
-          </form>
-        </section>
-      )}
+      {!messagesPage && reportView === "staff" && <p>Staff tools have moved to the <a href="/staff">staff workspace</a>.</p>}
     </main>
   );
 }

@@ -23,7 +23,7 @@ services, so the frontend calls relative paths like `fetch("/api/chat")` and nee
 | Path on the website URL | Goes to |
 |---|---|
 | `/api/chat` | Agent |
-| `/api/items`, `/api/items/:id`, `/api/items/analyze`, `/images/...` | Photo reader |
+| `/api/items`, `/api/items/:id`, `/api/items/:id/preview`, `/api/items/analyze`, `/images/...` | Photo reader |
 | `/api/agent/health`, `/api/images/health` | each service's `/api/health` |
 | everything else | the website |
 
@@ -69,5 +69,13 @@ Nothing changes. Without `GCS_BUCKET`, the photo reader still uses the local `im
 
 - The photo reader runs **max 1 instance**, because `items.json` has no locking. Move to a database behind
   `image-recognition/src/store.ts` if we need more.
-- The upload endpoint and photos are public to anyone with the URL.
+- Uploads, summaries and small photo previews require sign-in. Full-size `/images/...` photos require finder/staff access or an approved claim.
 - The website chat calls `/api/chat`, and the found-item form uploads to `/api/items` through the same website URL. Match photos use `/images/...`.
+
+Optional email verification and message/claim notifications need a verified sender,
+a runtime mail secret, and a retry scheduler on Cloud Run. See
+[community upgrade setup](community-upgrade.md#production-email-and-retries).
+
+The dedicated staff workspace requires explicit account UUIDs in `_STAFF_USER_IDS`
+for deployed builds (or `STAFF_USER_IDS` in the local runtime). See
+[staff-workspace.md](staff-workspace.md) for setup, permissions and validation.

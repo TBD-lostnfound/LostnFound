@@ -1,3 +1,5 @@
+import { renderPreview } from "./preview.js";
+import { processMail } from "./community.js";
 import { serve } from "@hono/node-server";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -210,6 +212,7 @@ app.get("/api/items/:id", async (c) => {
   return c.json({
     ...publicItem(item),
     photo_access: allowed ? "granted" : "approval_required",
+    preview_url: !item.preview_hidden || allowed ? `/api/items/${encodeURIComponent(item.id)}/preview` : "",
     ...(allowed ? {
       image_url: item.image_url,
       description: item.caption,
@@ -217,6 +220,20 @@ app.get("/api/items/:id", async (c) => {
       pickup_location: item.pickup_location ?? "",
     } : {}),
   });
+});
+app.get("/api/items/:id/preview", async (c) => {
+  const auth = await identity(c);
+  if (!auth) return c.json({ error: "Sign in first." }, 401);
+  const state = await readState();
+  const item = state.items.find(i => i.id === c.req.param("id"));
+  if (!item || (item.system.status !== "available" && !canViewPhoto(auth.user.id, item, state)))
+    return c.json({ error: "This item is no longer available." }, 404);
+  if (item.preview_hidden && !canViewPhoto(auth.user.id, item, state)) return c.json({ error: "The finder has not shared this preview." }, 403);
+  const original = await getImage(`${item.id}.jpg`);
+  if (!original) return c.json({ error: "Photo not found." }, 404);
+  // Fixed small preview, without metadata. Full image bytes keep their own approval gate.
+  const preview = await renderPreview(original, item.preview_edit);
+  return c.body(new Uint8Array(preview), 200, { "Content-Type": "image/jpeg" });
 });
 app.get("/images/:name", async (c) => {
   const auth = await identity(c);
@@ -236,6 +253,10 @@ app.get("/api/internal/items", async (c) =>
     ? c.json((await readState()).items)
     : c.json({ error: "Not found." }, 404),
 );
+app.post("/api/internal/notifications/process", async c => {
+  if (!internal(c)) return c.json({ error: "Not found." }, 404);
+  return c.json({ accepted: await processMail() });
+});
 app.post("/api/internal/chat-limit", async (c) => {
   if (!internal(c)) return c.json({ error: "Not found" }, 404);
   const { userId } = await c.req.json();
@@ -268,4 +289,6 @@ const timer = setInterval(async () => {
   }
 }, 60000);
 timer.unref();
-server.on("close", () => clearInterval(timer));
+const mailTimer = setInterval(() => { void processMail().catch(() => {}); }, 30000);
+mailTimer.unref();
+server.on("close", () => { clearInterval(timer); clearInterval(mailTimer); });

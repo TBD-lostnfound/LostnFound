@@ -23,6 +23,13 @@ import {
 import { CAMPUS_AREAS } from "./pipeline/areas.js";
 import { rank, typeForSearch } from "../../shared/matching.js";
 import { ITEM_TYPES, COLORS } from "./schema.js";
+import { registerMessages, messageSummary } from "./messages.js";
+import { registerCommunity } from "./community-routes.js";
+import { registerPickup } from "./pickup.js";
+import { registerPreview } from "./preview.js";
+import { publicClaim, contactBlocked, enqueueMail, kickMail } from "./community.js";
+import { registerStaff } from "./staff.js";
+import { audit, atDesk, disputed, releaseCustody, personalItem } from "./staff-policy.js";
 const credentials = z.object({
   username: z
     .string()
@@ -81,6 +88,11 @@ accounts.get("/session", async (c) => {
       : { user: null },
   );
 });
+registerStaff(accounts);
+registerMessages(accounts);
+registerCommunity(accounts);
+registerPickup(accounts);
+registerPreview(accounts);
 accounts.post("/auth/register", async (c) => {
   if (!(await takeLimit("register-global", 30, 3600000)))
     return c.json({ error: "Too many registrations. Try later." }, 429);
@@ -190,19 +202,23 @@ accounts.get("/dashboard", async (c) => {
   const visible = s.claims.filter(
     (x) =>
       x.userId === uid ||
-      s.items.some((i) => i.id === x.itemId && i.owner_id === uid) ||
-      staff(uid),
+      s.items.some((i) => i.id === x.itemId && i.owner_id === uid),
   );
   return c.json({
-    user: { id: uid, username: auth.user.username, staff: staff(uid) },
-    items: s.items.filter((x) => x.owner_id === uid || staff(uid)),
+    user: { id: uid, username: auth.user.username, staff: staff(uid), campusVerified: Boolean(auth.user.campusEmail) },
+    items: s.items.filter((x) => x.owner_id === uid).map(personalItem),
     claims: visible.map((x) => ({
-      ...x,
+      ...publicClaim(x),
+      staffManaged: Boolean(s.items.find(i => i.id === x.itemId && atDesk(i))) && !staff(uid),
+      underReview: disputed(s, x.itemId),
+      pickup: x.pickup ? { ...x.pickup, proposedByMe: x.pickup.proposedBy === uid } : undefined,
+      ...messageSummary(s, x.id, uid),
+      reportStatus: s.items.find(i => i.id === x.itemId)?.system.status,
       item: s.items.find((i) => i.id === x.itemId)
         ? publicItem(s.items.find((i) => i.id === x.itemId)!)
         : null,
       isFinder: s.items.some(
-        (i) => i.id === x.itemId && (i.owner_id === uid || staff(uid)),
+        (i) => i.id === x.itemId && i.owner_id === uid,
       ),
     })),
     searches: s.searches.filter((x) => x.userId === uid),
@@ -217,7 +233,7 @@ accounts.get("/dashboard", async (c) => {
             ? publicItem(s.items.find((i) => i.id === x.itemId)!)
             : null,
       })),
-    unassignedCount: staff(uid) ? s.items.filter((x) => !x.owner_id).length : 0,
+    unassignedCount: 0,
   });
 });
 accounts.patch("/items/:id", async (c) => {
@@ -252,6 +268,9 @@ accounts.patch("/items/:id", async (c) => {
       Date.parse(input.data.report.found_at) > Date.now() + 60000
     )
       return { code: 409 as const };
+    if (input.data.status && atDesk(item) && !staff(auth.user.id)) return { code: 409 as const };
+    if (input.data.status === "resolved" && (disputed(s, item.id) ||
+      s.claims.some(x => x.itemId === item.id && x.userId === auth.user.id && x.status === "approved"))) return { code: 409 as const };
     if (input.data.report) applyReport(item, input.data.report);
     if (input.data.status) {
       item.system.status = input.data.status;
@@ -266,17 +285,19 @@ accounts.patch("/items/:id", async (c) => {
         ))
           claim.status = "returned";
     }
+    if (input.data.status === "resolved") releaseCustody(item);
+    if (staff(auth.user.id)) audit(s, auth.user.id, "item.updated", `Report updated${input.data.status ? `: ${input.data.status}` : ""}.`, { itemId: item.id });
     item.revision = (item.revision ?? 1) + 1;
     notify(s);
     return { code: 200 as const, item };
   });
   return c.json(
     result.code === 200
-      ? { item: result.item }
+      ? { item: personalItem(result.item!) }
       : {
           error:
             result.code === 409
-              ? "The report changed. Refresh before editing."
+              ? "The report changed, is held at a campus desk, or needs staff review. Refresh before editing."
               : "Report not found.",
         },
     result.code,
@@ -331,6 +352,7 @@ accounts.post("/claims", async (c) => {
         x.owner_id &&
         x.owner_id !== auth.user.id,
     );
+    if (item && contactBlocked(s, claim)) return "This account cannot contact the finder.";
     if (!item)
       return "This item cannot accept claims. Older reports need staff assignment.";
     if (
@@ -344,8 +366,10 @@ accounts.post("/claims", async (c) => {
     )
       return "A claim is already open or approved.";
     s.claims.push(claim);
+    enqueueMail(s, item.owner_id, claim, "claims", `new-claim/${claim.id}`);
     return null;
   });
+  kickMail();
   return error ? c.json({ error }, 409) : c.json({ claim }, 201);
 });
 accounts.patch("/claims/:id", async (c) => {
@@ -363,10 +387,17 @@ accounts.patch("/claims/:id", async (c) => {
       !(item.owner_id === auth.user.id || staff(auth.user.id))
     )
       return false;
+    if (claim.userId === auth.user.id) return false;
+    // Administrative overrides use the audited staff route with a decision note.
+    if (staff(auth.user.id) && item.owner_id !== auth.user.id) return false;
+    if (atDesk(item) && !staff(auth.user.id)) return false;
+    if (["approve", "returned"].includes(p.data.action) && disputed(s, item.id)) return false;
+    if (p.data.action === "approve" && contactBlocked(s, claim)) return false;
     if (p.data.action === "returned") {
       if (claim.status !== "approved") return false;
       claim.status = "returned";
       item.system.status = "resolved";
+      releaseCustody(item);
     } else {
       if (claim.status !== "pending" || item.system.status !== "available")
         return false;
@@ -379,13 +410,17 @@ accounts.patch("/claims/:id", async (c) => {
         for (const other of s.claims.filter(
           (x) =>
             x.itemId === item.id && x.id !== claim.id && x.status === "pending",
-        ))
+        )) {
           other.status = "rejected";
+          enqueueMail(s, other.userId, other, "claims", `claim/${other.id}/rejected`);
+        }
       } else claim.status = "rejected";
     }
+    enqueueMail(s, claim.userId, claim, "claims", `claim/${claim.id}/${claim.status}`);
     item.revision = (item.revision ?? 1) + 1;
     return true;
   });
+  kickMail();
   return ok
     ? c.json({ ok: true })
     : c.json({ error: "Claim not available for that action." }, 409);
@@ -498,7 +533,8 @@ accounts.post("/staff/assign", async (c) => {
     const x = s.items.find((i) => i.id === p.data.itemId && !i.owner_id);
     if (!x || !s.users.some((u) => u.id === p.data.userId)) return false;
     x.owner_id = p.data.userId;
-    x.revision = 1;
+    x.revision = (x.revision ?? 0) + 1;
+    audit(s, auth.user.id, "item.assigned", "Legacy finder confirmed and assigned.", { itemId: x.id });
     return true;
   });
   return ok

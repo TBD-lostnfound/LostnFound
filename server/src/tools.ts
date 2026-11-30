@@ -135,7 +135,7 @@ export const TOOL_DEFS = [
     function: {
       name: "get_item",
       description:
-        "Get a safe summary for a possible match. Private details and photos require a finder-approved claim through My reports.",
+        "Get a safe summary for a possible match. The app can show a small preview to signed-in searchers; full-size photos and private pickup details require finder-approved access.",
       parameters: {
         type: "object",
         properties: { id: { type: "string" } },
