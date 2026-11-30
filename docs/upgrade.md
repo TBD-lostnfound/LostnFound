@@ -81,7 +81,8 @@ one-time recovery key: it is the password-reset mechanism; email recovery is not
 - Finder-owned reports can be edited, withdrawn, or marked returned. Revision checks reject stale edits.
 - Claim answers are visible only to the claimant, finder, and explicitly configured staff.
   The finder/staff approves or rejects. Only one claim can be approved; returned items leave search.
-- Photos and pickup locations require ownership, configured staff access, or an approved claim.
+- Full-size photos and pickup locations require ownership, configured staff access, or an approved claim.
+  Signed-in searchers can view a small preview of an available report to help recognize it.
 - Saved searches have optional in-app alerts. They do not send email, SMS, or push notifications.
 - Search uses shared type normalization and synonyms. An empty location-specific result offers
   a campus-wide search rather than silently widening it.
@@ -145,8 +146,8 @@ Use two different browser profiles and sample photos:
 
 1. Create finder and claimant accounts; save recovery keys. Test sign-out and password recovery.
 2. Upload a photo, correct its type/colors, explicitly confirm the found date, and set a campus pickup desk.
-3. Confirm the finder sees the report and photo. The claimant should see only a safe search summary.
-4. Submit private identifying details. Check that an unrelated account cannot see the answer/photo.
+3. Confirm the finder sees the report and photo. The claimant should see a search summary and small preview, without full-size photos or pickup details.
+4. Submit private identifying details. Check that an unrelated account cannot see the private answer, full-size photo or pickup location.
 5. Approve as finder. Confirm the claimant can now open the photo and pickup location.
 6. Mark returned. Confirm it disappears from searches and no second claim can be approved.
 7. Save a search with alerts, create a matching report from another account, and check the alert inbox.

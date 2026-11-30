@@ -365,6 +365,7 @@ export default function ReportItem() {
     restored?.locationDetail ?? "",
   );
   const [details, setDetails] = useState<string>(restored?.details ?? "");
+  const [sharePreview, setSharePreview] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [message, setMessage] = useState("");
@@ -427,6 +428,7 @@ export default function ReportItem() {
     setDraftNotice(false);
     setWhenConfirmed(false);
     setPickup("");
+    setSharePreview(false);
     setPhoto(null);
     setAnalysis(null);
     setAnalyzing(false);
@@ -592,6 +594,7 @@ export default function ReportItem() {
         JSON.stringify({
           ...(sendColors ? { colors: shownColors } : {}),
           ...(itemType ? { item_type: itemType.value } : {}),
+          share_preview: sharePreview,
           color_description: colorText.trim(),
           // A missing time stays unknown rather than becoming an invented noon timestamp.
           found_at: time ? new Date(`${date}T${time}`).toISOString() : date,
@@ -907,7 +910,7 @@ export default function ReportItem() {
             </span>
             FoundYou
           </a>
-          <a className="fy-back-link" href="/account">
+          <a className="fy-back-link" href="/account/reports">
             My reports
           </a>
         </div>
@@ -993,8 +996,8 @@ export default function ReportItem() {
           <p className="report-privacy">
             <ShieldCheck size={15} aria-hidden="true" />
             <span>
-              Your photo stays private until you or configured staff approve a
-              claim. Avoid including ID numbers or bystanders.
+              If you choose to share a preview, signed-in searchers can see it. Full-size photos
+              and pickup details unlock after claim approval. Avoid including ID numbers or bystanders.
             </span>
           </p>
         </aside>
@@ -1266,6 +1269,8 @@ export default function ReportItem() {
                 </p>
               </div>
             </fieldset>
+            {!submittedId && <div className="report-card"><label><input type="checkbox" checked={sharePreview} onChange={e => setSharePreview(e.target.checked)} /> Share an unedited small photo preview with signed-in searchers</label>
+              <p className="report-hint">Leave this off if the photo contains a name, number, or private detail. After saving, use My reports → Edit search preview to crop or cover details, then share the edited preview. The full photo remains private.</p></div>}
             {submittedId ? (
               <div ref={successCard} className="report-success" role="status">
                 <CircleCheck
@@ -1298,8 +1303,8 @@ export default function ReportItem() {
                     ) : (
                       " when they search"
                     )}
-                    . You can review private claims and update the pickup
-                    location in My reports.
+                    . You can update the pickup location in My reports.
+                    Open Messages to review private claims and reply.
                   </p>
                   {details.trim() && (
                     <div className="report-success-note">
@@ -1316,8 +1321,8 @@ export default function ReportItem() {
                       <Plus size={17} aria-hidden="true" />
                       Report another item
                     </button>
-                    <a className="fy-btn fy-btn-secondary" href="/account">
-                      My reports and claims
+                    <a className="fy-btn fy-btn-secondary" href="/account/reports">
+                      My reports — edit and share preview
                     </a>
                   </div>
                   <p className="report-success-ref">

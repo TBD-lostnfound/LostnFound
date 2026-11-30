@@ -19,6 +19,12 @@ export interface User {
   password: string;
   recovery: string;
   createdAt: string;
+  campusEmail?: string;
+  campusVerifiedAt?: string;
+  emailChallenge?: { id: string; email: string; hash: string; expires: number; attempts: number };
+  preferences?: { messages: boolean; claims: boolean };
+  blockedUsers?: string[];
+  mutedClaims?: string[];
 }
 export interface Session {
   hash: string;
@@ -37,11 +43,33 @@ export interface AnalysisRecord {
   cost_usd: number | null;
   taken_at: string | null;
 }
+export interface Pickup {
+  revision: number; status: "proposed" | "confirmed" | "cancelled" | "completed";
+  proposedBy: string; at: string; location: string; note: string;
+}
+export interface Handoff {
+  hash: string; sealed: string; expires: number; usedAt?: string;
+}
+export interface MailJob {
+  id: string; userId: string; claimId: string; kind: "messages" | "claims";
+  sequence?: number; created: number; retryAt: number; attempts: number;
+  lease?: string; leaseUntil?: number; done?: boolean;
+  // Freeze the payload before the first request so provider retries are byte-for-byte identical.
+  payload?: { from: string; to: string[]; subject: string; text: string };
+}
+export interface SafetyReport {
+  id: string; claimId: string; reporterId: string; reportedId: string;
+  reason: string; details: string; messageId?: string; createdAt: string;
+  status: "open" | "reviewed"; reviewedBy?: string; revision?: number; reviewNote?: string;
+}
 export interface Claim {
   id: string;
   itemId: string;
   userId: string;
   evidence: string;
+  pickup?: Pickup;
+  handoff?: Handoff;
+  handoffVerifiedAt?: string;
   status: "pending" | "approved" | "rejected" | "returned";
   createdAt: string;
 }
@@ -57,6 +85,15 @@ export interface SavedSearch {
   lost_after?: string;
   createdAt: string;
 }
+export interface ClaimMessage {
+  id: string;
+  claimId: string;
+  senderId: string;
+  clientId: string;
+  sequence: number;
+  text: string;
+  createdAt: string;
+}
 export interface Alert {
   id: string;
   userId: string;
@@ -64,6 +101,17 @@ export interface Alert {
   itemId: string;
   read: boolean;
   createdAt: string;
+}
+export interface StaffCase {
+  id: string; itemId: string; claimId?: string; openedBy: string;
+  kind: "dispute" | "item_review"; reason: string;
+  status: "open" | "in_review" | "resolved";
+  assignedTo: string | null; resolution: string; revision: number;
+  createdAt: string; updatedAt: string;
+}
+export interface StaffAudit {
+  id: string; actorId: string; action: string; at: string; note: string;
+  itemId?: string; claimId?: string; caseId?: string; safetyId?: string;
 }
 export interface State {
   version: 2;
@@ -74,6 +122,14 @@ export interface State {
   claims: Claim[];
   searches: SavedSearch[];
   alerts: Alert[];
+  messages: ClaimMessage[];
+  messageReads: Record<string, number>;
+  messageReadTimes: Record<string, string>;
+  typing: Record<string, number>;
+  mailJobs: MailJob[];
+  safetyReports: SafetyReport[];
+  staffCases: StaffCase[];
+  staffAudit: StaffAudit[];
   limits: Record<string, { count: number; until: number }>;
 }
 const empty = (items: Item[] = []): State => ({
@@ -85,6 +141,8 @@ const empty = (items: Item[] = []): State => ({
   claims: [],
   searches: [],
   alerts: [],
+  messages: [],
+  messageReads: {}, messageReadTimes: {}, typing: {}, mailJobs: [], safetyReports: [], staffCases: [], staffAudit: [],
   limits: {},
 });
 const isMissing = (e: unknown) =>
@@ -93,6 +151,11 @@ const bucket = () =>
   config.gcsBucket ? new Storage().bucket(config.gcsBucket) : null;
 const parse = (raw: string): State => {
   const state = JSON.parse(raw);
+  // Additive migration: existing reports/accounts/claims stay in the same state file.
+  if (state.messages === undefined) state.messages = [];
+  if (state.messageReads === undefined) state.messageReads = {};
+  for (const key of ["messageReadTimes", "typing"]) if (state[key] === undefined) state[key] = {};
+  for (const key of ["mailJobs", "safetyReports", "staffCases", "staffAudit"]) if (state[key] === undefined) state[key] = [];
   if (
     state.version !== 2 ||
     ![
@@ -103,8 +166,12 @@ const parse = (raw: string): State => {
       "claims",
       "searches",
       "alerts",
+      "messages", "mailJobs", "safetyReports", "staffCases", "staffAudit",
     ].every((k) => Array.isArray(state[k])) ||
-    !state.limits
+    !state.limits ||
+    !state.messageReads || typeof state.messageReads !== "object" ||
+    Array.isArray(state.messageReads) ||
+    ["messageReadTimes", "typing"].some(k => !state[k] || typeof state[k] !== "object" || Array.isArray(state[k]))
   )
     throw new Error(
       "Invalid application state; restore a backup before restarting.",

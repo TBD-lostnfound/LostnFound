@@ -24,7 +24,7 @@ const lostSteps: Step[] = [
 const foundSteps: Step[] = [
   { icon: Camera, title: "Snap a photo", text: "Take a picture of the item or upload one. We help identify what it is." },
   { icon: MapPin, title: "Add where and when", text: "Check the identification and colors, then confirm where and when you found it." },
-  { icon: UserCheck, title: "The owner finds it", text: "When the owner searches, your report shows up as a match. Your photo is only shown to a finder-approved claimant." },
+  { icon: UserCheck, title: "The owner finds it", text: "When the owner searches, your report shows up as a match. Signed-in searchers can compare a small photo preview. Full-size photos and pickup details unlock after claim approval." },
 ];
 
 function StepList({ steps }: { steps: Step[] }) {
@@ -112,7 +112,7 @@ export default function Home() {
 
       <footer className="home-footer">
         <span>FoundYou · Campus lost and found</span>
-        <span>Photos unlock after finder approval. Safe summaries require sign-in.</span>
+        <span>Small photo previews require sign-in. Full-size photos and pickup details unlock after approval.</span>
       </footer>
     </main>
   );

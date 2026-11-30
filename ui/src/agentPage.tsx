@@ -19,6 +19,7 @@ type FoundItem = {
   area: string;
   found_at: string;
   image_url?: string;
+  preview_url?: string;
   description?: string;
   brand?: string | null;
   location_detail?: string | null;
@@ -44,12 +45,13 @@ type ReportSummary = {
 };
 
 // Load item photos through the website proxy in both local and cloud deployments.
-function itemPhoto(url?: string) {
+function itemPhoto(url: string | undefined, id: string) {
   try {
-    const path = new URL(url ?? "", window.location.origin).pathname;
-    return /^\/images\/item_(?:\d+|[a-f0-9-]{36})\.jpg$/.test(path)
-      ? path
-      : undefined;
+    if (!url || !/^item_(?:\d+|[a-f0-9-]{36})$/.test(id)) return undefined;
+    const parsed = new URL(url, window.location.origin);
+    if (parsed.origin !== window.location.origin || parsed.search || parsed.hash) return undefined;
+    return [ `/images/${id}.jpg`, `/api/items/${id}/preview` ].includes(parsed.pathname)
+      ? parsed.pathname : undefined;
   } catch {
     return undefined;
   }
@@ -258,7 +260,8 @@ export default function AgentPage() {
 
       <div className="agent-layout">
         <aside className="agent-sidebar" aria-label="Your report so far">
-          <a href="/account">My reports, claims and alerts</a>
+          <a href="/account/reports">My reports</a>
+          <a href="/account/messages">Messages</a>
           <button
             type="button"
             onClick={() => {
@@ -518,18 +521,23 @@ export default function AgentPage() {
       >
         <h2 id="match-details-title">Possible matches</h2>
         <p>
-          Compare the item details. You can view photos for your own reports or finder-approved claims. Other photos unlock after claim approval.
+          Compare the item details and small photo preview. Use Request return to send identifying details that are not visible in the preview. The finder reviews your claim before arranging a return.
         </p>
         {detailLoading && <p role="status">Loading item photo and details…</p>}
         {details.map((summary) => {
           const view = detailViews[summary.id];
           const item = view ?? summary;
-          const photo = itemPhoto(view?.image_url);
+          const fullPhoto = itemPhoto(view?.image_url, summary.id);
+          const previewPhoto = itemPhoto(view?.preview_url, summary.id);
+          const photo = fullPhoto || previewPhoto;
+          const previewOnly = Boolean(photo && !fullPhoto);
           const issue = detailIssues[summary.id];
           return (
           <article key={item.id}>
-            {photo && !issue && <img src={photo} alt={item.item_type.replaceAll("_", " ")} onError={() => setDetailIssues(current => ({...current, [item.id]: "The photo could not be loaded. Please try again."}))} />}
-            {!detailLoading && view?.photo_access === "approval_required" && <p className="agent-photo-notice">Photo locked. Use Request return to send private identifying details. The photo unlocks after the finder approves your claim.</p>}
+            {photo && !issue && <img className={previewOnly ? "agent-preview-photo" : undefined} src={photo}
+              alt={`${previewOnly ? "Small preview of " : ""}${item.item_type.replaceAll("_", " ")}`} loading="lazy"
+              onError={() => setDetailIssues(current => ({...current, [item.id]: "The photo could not be loaded. Please try again."}))} />}
+            {!detailLoading && view?.photo_access === "approval_required" && <p className="agent-photo-notice">{previewPhoto ? "Small previews help you recognize an item." : "The finder has not shared a preview."} The full-size photo, private report details, and pickup location unlock after the finder approves your claim.</p>}
             {issue && <p role="alert">{issue}</p>}
             {issue && <button type="button" onClick={() => setDetailRetry(value => value + 1)}>Retry item photo</button>}
             <h3>{capitalize(item.colors.join(" "))} {item.item_type.replaceAll("_", " ")}</h3>
@@ -539,7 +547,7 @@ export default function AgentPage() {
             {item.brand && <p>Brand: {item.brand}</p>}
             {view?.pickup_location && <p>Pickup: {view.pickup_location}</p>}
             <p>Reference: {item.id}</p>
-            <a className="fy-btn fy-btn-primary" href={`/account?claim=${encodeURIComponent(item.id)}`}>Request return</a>
+            <a className="fy-btn fy-btn-primary" href={`/account/messages/pending?claim=${encodeURIComponent(item.id)}`}>Request return</a>
           </article>
           );
         })}

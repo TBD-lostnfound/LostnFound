@@ -9,9 +9,12 @@ try {
 }
 
 export const config = {
+  resendKey: process.env.RESEND_API_KEY ?? "",
+  emailFrom: process.env.EMAIL_FROM ?? "",
+  campusDomains: (process.env.CAMPUS_EMAIL_DOMAINS ?? "emory.edu").split(",").map(s => s.trim().toLowerCase()).filter(Boolean),
   serviceToken: process.env.IMAGE_SERVICE_TOKEN ?? "",
   publicOrigin: process.env.PUBLIC_ORIGIN ?? "http://localhost:5174",
-  staffIds: (process.env.STAFF_USER_IDS ?? "").split(",").filter(Boolean),
+  staffIds: (process.env.STAFF_USER_IDS ?? "").split(",").map(id => id.trim()).filter(Boolean),
   port: Number(process.env.IMAGE_RECOGNITION_PORT ?? 8790),
   openrouterKey: process.env.OPENROUTER_API_KEY ?? "",
   visionModel: process.env.VISION_MODEL ?? "openai/gpt-6-luna",

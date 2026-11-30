@@ -23,9 +23,10 @@ export default function SiteHeader({ current }: Props) {
         >
           About
         </a>
-        <a className="site-sign-in" href="/account">
-          Sign in / My reports
+        <a className="site-sign-in" href="/account/reports">
+          My reports
         </a>
+        <a className="site-nav-link" href="/account/messages">Messages</a>
       </nav>
     </header>
   );

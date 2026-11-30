@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode, type FormEvent } from "react";
 import { api, refreshSession, type Session } from "./api";
 import "./account.css";
-export default function AccountGate({ children }: { children: ReactNode }) {
+export default function AccountGate({ children, staffOnly = false }: { children: ReactNode; staffOnly?: boolean }) {
   const [auth, setAuth] = useState<Session | null>(null),
     [error, setError] = useState(""),
     [mode, setMode] = useState("login"),
@@ -77,11 +77,10 @@ export default function AccountGate({ children }: { children: ReactNode }) {
           ? "Create your FoundYou account"
           : mode === "recover"
             ? "Recover your account"
-            : "Sign in to FoundYou"}
+            : staffOnly ? "Staff sign in" : "Sign in to FoundYou"}
       </h1>
       <p>
-        Accounts protect reports and private claim answers. This is a FoundYou
-        account; it does not verify Emory enrollment.
+        {staffOnly ? "Use your existing FoundYou account assigned staff access by the app administrator. A new account or campus-email badge does not grant staff access." : "Accounts protect reports and private claim answers. This is a FoundYou account; it does not verify Emory enrollment."}
       </p>
       <form onSubmit={submit} className="account-form">
         <label>
@@ -129,13 +128,13 @@ export default function AccountGate({ children }: { children: ReactNode }) {
         </button>
       </form>
       <div className="account-actions">
-        <button
+        {!staffOnly && <button
           onClick={() => setMode(mode === "register" ? "login" : "register")}
         >
           {mode === "register"
             ? "Use an existing account"
             : "Create an account"}
-        </button>
+        </button>}
         <button onClick={() => setMode("recover")}>Use recovery key</button>
         <button onClick={reload}>Retry connection</button>
       </div>

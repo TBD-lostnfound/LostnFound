@@ -18,7 +18,7 @@ export const SAY = {
     "I can only help with lost-item searches and the FoundYou return process.",
   found:
     "This chat is for people looking for a lost item. If you found something, please use the Found something option.",
-  help: "Use My reports to review your reports, saved searches, and claims. Use Request return on a possible match to send private identifying details. Photos and pickup locations unlock after finder approval.",
+  help: "Use My reports for uploaded items and saved searches, and Messages for claims and conversations. Open a possible match to view a small photo preview. Use Request return to send identifying details not visible in the preview. Full-size photos and pickup locations unlock after finder approval.",
   thanks: "You're welcome.",
 } as const;
 const questions = [SAY.what, SAY.where, SAY.when, SAY.narrow, SAY.broader];

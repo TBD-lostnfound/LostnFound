@@ -62,6 +62,18 @@ try {
   });
   assert.ok(objects.has("data/state-v2.json"));
   assert.ok(objects.has("data/items.json"), "Legacy source remains intact");
+  // Existing v2 files predate chat. Reading upgrades in memory without deleting claims.
+  const oldState = JSON.parse(objects.get("data/state-v2.json").bytes.toString());
+  delete oldState.messages;
+  delete oldState.messageReads;
+  oldState.claims = [{ id: "existing-claim", itemId: "item_0001", userId: "owner" }];
+  put("data/state-v2.json", JSON.stringify(oldState));
+  assert.deepEqual((await readState()).messages, []);
+  assert.deepEqual((await readState()).messageReads, {});
+  await transaction(s => {
+    s.messages.push({ id: "message-1", claimId: "existing-claim", senderId: "owner", clientId: "retry-1", sequence: 1, text: "Existing chat", createdAt: "2026-11-23T12:00:00Z" });
+    s.messageReads["existing-claim:finder"] = 1;
+  });
   conflict = true;
   let attempts = 0;
   await transaction((s) => {
@@ -73,6 +85,9 @@ try {
   assert.equal(state.limits.otherWriter.count, 7);
   assert.equal(state.limits.ourWriter.count, 3);
   assert.equal(state.items[0].id, "item_0001");
+  assert.equal(state.claims[0].id, "existing-claim");
+  assert.equal(state.messages[0].text, "Existing chat");
+  assert.equal(state.messageReads["existing-claim:finder"], 1);
   await assert.rejects(
     transaction((s) => {
       s.items = [];

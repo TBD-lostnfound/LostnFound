@@ -25,7 +25,7 @@ export async function api(path: string, options: RequestInit = {}) {
   const value = await r
     .json()
     .catch(() => ({ error: "The server returned an unreadable response." }));
-  if (!r.ok) throw new Error(value.error ?? "Please try again.");
+  if (!r.ok) throw Object.assign(new Error(value.error ?? "Please try again."), { status: r.status, code: value.code });
   return value;
 }
 export function draftKey(kind: string) {

@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import sharp from "sharp";
+import { checkMessages, checkClosedMessages, checkReturnedMessages } from "./check-messages.mjs";
 const { config } = await import("./src/config.ts");
 const original = { ...config };
 const oldFetch = globalThis.fetch;
@@ -15,6 +16,7 @@ const oldBase = process.env.IMAGE_BACKEND_URL;
 const oldToken = process.env.IMAGE_SERVICE_TOKEN;
 const dir = await mkdtemp(join(tmpdir(), "foundyou-upgrade-"));
 Object.assign(config, {
+  resendKey: "", emailFrom: "",
   port: 0,
   dataDir: dir,
   gcsBucket: "",
@@ -223,9 +225,38 @@ try {
   const lockedView = await (await request(`/api/items/${item.id}`, {auth: owner})).json();
   assert.equal(lockedView.photo_access, "approval_required");
   assert.equal(lockedView.image_url, "");
+  assert.equal(lockedView.preview_url, `/api/items/${item.id}/preview`);
   assert.equal(lockedView.pickup_location, undefined);
   assert.doesNotMatch(JSON.stringify(lockedView), /Private identifying|private-star/);
   assert.equal((await request(`/api/items/${item.id}`)).status, 401);
+  assert.equal((await request(lockedView.preview_url)).status, 401);
+  const smallPreview = await request(lockedView.preview_url, { auth: owner });
+  assert.equal(smallPreview.status, 200);
+  assert.equal(smallPreview.headers.get("content-type"), "image/jpeg");
+  assert.equal(smallPreview.headers.get("cache-control"), "no-store");
+  const smallMeta = await sharp(Buffer.from(await smallPreview.arrayBuffer())).metadata();
+  assert.ok(smallMeta.width <= 320 && smallMeta.height <= 240);
+  assert.equal(smallMeta.exif, undefined);
+  // Legacy image with metadata: fixed-size endpoint cannot return the full stored file.
+  const imagePath = join(dir, "images", `${item.id}.jpg`);
+  const originalImage = await readFile(imagePath);
+  try {
+    const largeImage = await sharp({create: {width: 1600, height: 1000, channels: 3, background: "blue"}})
+      .withExif({IFD0: {Artist: "private-test-metadata"}}).jpeg().toBuffer();
+    await writeFile(imagePath, largeImage);
+    const fixed = await request(lockedView.preview_url + "?width=1600&height=1000", {auth: owner});
+    assert.equal(fixed.status, 200);
+    const bytes = Buffer.from(await fixed.arrayBuffer());
+    const metadata = await sharp(bytes).metadata();
+    assert.equal(metadata.width, 320);
+    assert.equal(metadata.height, 200);
+    assert.equal(metadata.exif, undefined);
+    assert.equal(metadata.orientation, undefined);
+    assert.notDeepEqual(bytes, largeImage);
+    assert.equal((await request(saved.image_url, {auth: owner})).status, 403);
+  } finally { await writeFile(imagePath, originalImage); }
+  assert.equal((await request("/api/items/item_999999/preview", {auth: owner})).status, 404);
+  assert.equal((await request(lockedView.preview_url, {auth: stranger})).status, 200);
   config.staffIds = [stranger.user.id];
   const staffView = await (await request(`/api/items/${item.id}`, {auth: stranger})).json();
   assert.equal(staffView.photo_access, "granted");
@@ -339,6 +370,9 @@ try {
   });
   assert.equal(claimR.status, 201);
   const claim = (await claimR.json()).claim;
+  const callsBeforeChat = calls;
+  await checkMessages({ request, claim, finder, owner, stranger, config, readState, transaction });
+  assert.equal(calls, callsBeforeChat, "Private chat is never sent to the AI provider");
   assert.equal(
     (
       await request("/api/account/claims", {
@@ -394,6 +428,8 @@ try {
       })
     ).json()
   ).claim;
+  assert.equal((await request(`/api/account/claims/${secondClaim.id}/messages`, { auth: owner })).status, 404,
+    "Another claim on the same item is still a separate private conversation");
   const approvals = await Promise.all(
     [claim, secondClaim].map((x) =>
       request(`/api/account/claims/${x.id}`, {
@@ -416,6 +452,8 @@ try {
   assert.equal(approvedView.photo_access, "granted");
   assert.equal(approvedView.image_url, saved.image_url);
   const rejectedUser = claimant.user.id === owner.user.id ? stranger : owner;
+  const rejectedClaim = [claim, secondClaim].find(c => c.id !== approved.id);
+  await checkClosedMessages({ request, claimId: rejectedClaim.id, auth: rejectedUser });
   assert.equal((await (await request(`/api/items/${item.id}`, {auth: rejectedUser})).json()).image_url, "");
   assert.equal(
     (await request(privateItem.item.image_url, { auth: claimant })).status,
@@ -432,6 +470,9 @@ try {
     200,
   );
   assert.equal((await get_item({ id: item.id })).error, "not found");
+  assert.equal((await request(lockedView.preview_url, {auth: rejectedUser})).status, 404);
+  assert.equal((await request(lockedView.preview_url, {auth: claimant})).status, 200);
+  await checkReturnedMessages({ request, claimId: approved.id, finder, claimant, other: rejectedUser });
   const editable = uploads[0].id;
   assert.equal(
     (
@@ -471,6 +512,8 @@ try {
     200,
   );
   assert.equal((await get_item({ id: editable })).error, "not found");
+  assert.equal((await request(`/api/items/${editable}/preview`, {auth: owner})).status, 404);
+  assert.equal((await request(`/api/items/${editable}/preview`, {auth: finder})).status, 200);
   // Only one eligible pending job; the durable lease prevents two workers from doing it twice.
   await transaction((s) => {
     for (const i of s.items) i.analysis_retry_at = Date.now() + 86400000;
@@ -605,7 +648,7 @@ try {
   );
   assert.equal((await request(saved.image_url, { auth: finder })).status, 401);
   console.log(
-    "PASS: authentication/CSRF/recovery and real agent HTTP; private photos and claims; cached preview; manual fallback; concurrent and idempotent uploads; corrected captions; dates; editing/withdrawal/returns; alerts; shared search; durable analysis leases; transaction failure recovery. Fake AI only.",
+    "PASS: authentication/CSRF/recovery and real agent HTTP; signed-in small photo previews; full-size photo and private-claim gates; cached analysis; manual fallback; concurrent and idempotent uploads; corrected captions; dates; editing/withdrawal/returns; alerts; shared search; durable analysis leases; transaction failure recovery. Fake AI only.",
   );
 } finally {
   if (agent) {

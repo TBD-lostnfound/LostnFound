@@ -46,6 +46,7 @@ export type Extraction = z.infer<typeof Extraction>;
 // Finder-entered facts stay separate from the vision model's observations.
 // Category, colors and item_type are optional: when the finder leaves them out, the vision model's values are used.
 export const FinderReport = z.object({
+  share_preview: z.boolean().optional(),
   pickup_location: z.string().trim().max(200).optional(),
   category: z.enum(["Electronics", "Bag", "Keys", "ID / Card", "Clothing", "Bottle", "Other"]).optional(),
   colors: z.array(z.enum([...COLORS, "multicolor"])).min(1).max(16).optional(),
@@ -61,7 +62,12 @@ export type FinderReport = z.infer<typeof FinderReport>;
 export type LocationSource = "exif" | "device" | "none" | "finder";
 export type TimeSource = "exif" | "device" | "server" | "finder";
 
+export type PreviewRect = { x: number; y: number; width: number; height: number };
+export type PreviewEdit = { crop: PreviewRect; blur: PreviewRect[] };
 export interface Item {
+  preview_edit?: PreviewEdit;
+  preview_hidden?: boolean;
+  custody?: { desk: string; reference: string; note: string; receivedAt: string; receivedBy: string; releasedAt?: string };
   finder_report?: FinderReport;
   owner_id?: string;
   request_id?: string;
