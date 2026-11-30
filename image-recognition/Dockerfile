@@ -8,6 +8,7 @@ COPY image-recognition/package.json image-recognition/package-lock.json ./
 RUN npm ci
 
 COPY image-recognition/ ./
+COPY shared/ /app/shared/
 
 # Cloud Run sends traffic to port 8080 by default.
 ENV IMAGE_RECOGNITION_PORT=8080

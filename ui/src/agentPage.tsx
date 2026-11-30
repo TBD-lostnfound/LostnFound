@@ -8,6 +8,7 @@ import {
   SendHorizontal,
 } from "lucide-react";
 import "./agentPage.css";
+import { api, loadDraft, saveDraft, clearDraft } from "./api";
 import { categories } from "./categories";
 
 // Public fields returned by the agent's get_item tool.
@@ -21,6 +22,8 @@ type FoundItem = {
   description?: string;
   brand?: string | null;
   location_detail?: string | null;
+  pickup_location?: string;
+  photo_access?: "granted" | "approval_required";
 };
 
 type Message = {
@@ -44,8 +47,12 @@ type ReportSummary = {
 function itemPhoto(url?: string) {
   try {
     const path = new URL(url ?? "", window.location.origin).pathname;
-    return /^\/images\/item_\d+\.jpg$/.test(path) ? path : undefined;
-  } catch { return undefined; }
+    return /^\/images\/item_(?:\d+|[a-f0-9-]{36})\.jpg$/.test(path)
+      ? path
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function capitalize(text: string) {
@@ -53,19 +60,68 @@ function capitalize(text: string) {
 }
 
 export default function AgentPage() {
-  const categoryId = new URLSearchParams(window.location.search).get("category");
-  const category = categories.find(({ id }) => id === categoryId) ?? categories[0];
+  const categoryId = new URLSearchParams(window.location.search).get(
+    "category",
+  );
+  const category =
+    categories.find(({ id }) => id === categoryId) ?? categories[0];
   const CategoryIcon = category.icon;
 
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [restored] = useState(() => {
+    const draft = loadDraft("chat");
+    return draft?.categoryId === categoryId ? draft : null;
+  });
+  const [messages, setMessages] = useState<Message[]>(restored?.messages ?? []);
   const [input, setInput] = useState("");
-  const [history, setHistory] = useState<RawMessage[]>([]);
+  const [history, setHistory] = useState<RawMessage[]>(restored?.history ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [reportSummary, setReportSummary] = useState<ReportSummary>({ color: null, location: null });
+  const [searchArgs, setSearchArgs] = useState<Record<string, unknown> | null>(
+    null,
+  );
+  const [alerts, setAlerts] = useState(false);
+  const [savedNotice, setSavedNotice] = useState("");
+  const [broaden, setBroaden] = useState(false);
+  useEffect(() => {
+    if (messages.length || history.length)
+      saveDraft("chat", { messages, history, categoryId, searchArgs });
+    else clearDraft("chat");
+  }, [messages, history, searchArgs, categoryId]);
+  const [reportSummary, setReportSummary] = useState<ReportSummary>({
+    color: null,
+    location: null,
+  });
   const [details, setDetails] = useState<FoundItem[]>([]);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const allMatches = [...new Map(messages.flatMap((m) => m.items ?? []).map((item) => [item.id, item])).values()];
+  const [detailViews, setDetailViews] = useState<Record<string, FoundItem>>({});
+  const [detailIssues, setDetailIssues] = useState<Record<string, string>>({});
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailRetry, setDetailRetry] = useState(0);
+  useEffect(() => {
+    setDetailViews({}); setDetailIssues({});
+    if (!details.length) { setDetailLoading(false); return; }
+    const controller = new AbortController();
+    setDetailLoading(true);
+    // Resolve photo permissions for the signed-in viewer, never from AI text or saved drafts.
+    Promise.all(details.map(async item => {
+      try { return {id: item.id, item: await api(`/api/items/${encodeURIComponent(item.id)}`, {signal: controller.signal}) as FoundItem}; }
+      catch (error) { return {id: item.id, error: (error as Error).message}; }
+    })).then(results => {
+      if (controller.signal.aborted) return;
+      const views: Record<string, FoundItem> = {}, issues: Record<string, string> = {};
+      for (const result of results) {
+        if (result.item) views[result.id] = result.item;
+        else issues[result.id] = result.error ?? "This item could not be loaded.";
+      }
+      setDetailViews(views); setDetailIssues(issues); setDetailLoading(false);
+    });
+    return () => controller.abort();
+  }, [details, detailRetry]);
+  const allMatches = [
+    ...new Map(
+      messages.flatMap((m) => m.items ?? []).map((item) => [item.id, item]),
+    ).values(),
+  ];
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -84,18 +140,15 @@ export default function AgentPage() {
     window.location.assign("/lost/category");
   };
 
-  const handleSend = async () => {
-    const text = input.trim();
+  const handleSend = async (override?: string) => {
+    const text = (override ?? input).trim();
     if (!text || busy) return;
 
     setBusy(true);
     setError("");
     setInput("");
 
-    setMessages((current) => [
-      ...current,
-      { role: "user", text },
-    ]);
+    setMessages((current) => [...current, { role: "user", text }]);
 
     const nextHistory: RawMessage[] = [
       ...history,
@@ -109,7 +162,7 @@ export default function AgentPage() {
     ];
 
     try {
-      const response = await fetch("/api/chat", {
+      const data = await api("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -119,48 +172,43 @@ export default function AgentPage() {
         }),
       });
 
-      // An empty or non-JSON reply means the agent server is down or unreachable.
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok || !data) {
-        throw new Error(data?.error || `Agent request failed (${response.status})`);
-      }
-
       // Keep the complete assistant/tool history for subsequent turns.
-      setHistory([
-        ...nextHistory,
-        ...data.newMessages,
-      ]);
+      setHistory([...nextHistory, ...data.newMessages]);
 
       // Show the latest actual search criteria, including an intentionally omitted area.
-      const searches = data.toolCalls.filter((call: { name: string }) => call.name === "search_items");
+      const searches = data.toolCalls.filter(
+        (call: { name: string }) => call.name === "search_items",
+      );
       const search = searches[searches.length - 1];
       if (search) {
         const args = search.arguments;
+        setSearchArgs(args);
+        setSavedNotice("");
+        setBroaden(Boolean(search.result?.broader_search_available));
         const colors: string[] = Array.isArray(args.colors) ? args.colors : [];
-        const swatches = colors.flatMap((c) => c === "multicolor" ? ["red", "gold", "green", "blue"] : [c]);
+        const swatches = colors.flatMap((c) =>
+          c === "multicolor" ? ["red", "gold", "green", "blue"] : [c],
+        );
         setReportSummary({
-          color: colors.length ? {
-            label: colors.map(capitalize).join(", "),
-            swatch: swatches.length === 1 ? swatches[0] : `linear-gradient(90deg, ${swatches.join(", ")})`,
-          } : null,
+          color: colors.length
+            ? {
+                label: colors.map(capitalize).join(", "),
+                swatch:
+                  swatches.length === 1
+                    ? swatches[0]
+                    : `linear-gradient(90deg, ${swatches.join(", ")})`,
+              }
+            : null,
           location: args.area || "All campus areas",
         });
       }
 
       const items: FoundItem[] = data.toolCalls
         .filter(
-          (call: {
-            name: string;
-            result?: { item?: FoundItem };
-          }) =>
-            call.name === "get_item" &&
-            call.result?.item
+          (call: { name: string; result?: { item?: FoundItem } }) =>
+            call.name === "get_item" && call.result?.item,
         )
-        .map(
-          (call: { result: { item: FoundItem } }) =>
-            call.result.item
-        );
+        .map((call: { result: { item: FoundItem } }) => call.result.item);
 
       setMessages((current) => [
         ...current,
@@ -174,7 +222,7 @@ export default function AgentPage() {
       // Keep the technical details in the console and show a plain message.
       console.error("Agent chat failed:", reason);
       setError(
-        "We couldn't reach the FoundYou Agent. Please try again in a moment."
+        "We couldn't reach the FoundYou Agent. Please try again in a moment.",
       );
 
       // Restore an unsuccessful message so it can be retried.
@@ -189,7 +237,7 @@ export default function AgentPage() {
     <div className="agent-page">
       <header className="fy-header agent-header">
         <div className="fy-header-inner">
-          <a href="/" className="fy-logo">
+          <a href="/account" className="fy-logo">
             <span className="fy-logo-icon">
               <Search size={19} strokeWidth={2.4} aria-hidden="true" />
             </span>
@@ -202,11 +250,7 @@ export default function AgentPage() {
             <li />
           </ol>
 
-          <button
-            type="button"
-            className="fy-back-link"
-            onClick={handleBack}
-          >
+          <button type="button" className="fy-back-link" onClick={handleBack}>
             Back
           </button>
         </div>
@@ -214,16 +258,68 @@ export default function AgentPage() {
 
       <div className="agent-layout">
         <aside className="agent-sidebar" aria-label="Your report so far">
+          <a href="/account">My reports, claims and alerts</a>
+          <button
+            type="button"
+            onClick={() => {
+              clearDraft("chat");
+              setMessages([]);
+              setHistory([]);
+              setSearchArgs(null);
+              setBroaden(false);
+              setReportSummary({ color: null, location: null });
+            }}
+          >
+            Clear this search and draft
+          </button>
+          {searchArgs && (
+            <div className="save-search">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={alerts}
+                  onChange={(e) => setAlerts(e.target.checked)}
+                />{" "}
+                Alert me inside FoundYou when matches arrive
+              </label>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api("/api/account/searches", {
+                      method: "POST",
+                      body: JSON.stringify({ ...searchArgs, alerts }),
+                    });
+                    setSavedNotice(
+                      "Search saved. Check My reports for matches and alerts.",
+                    );
+                  } catch (e) {
+                    setSavedNotice((e as Error).message);
+                  }
+                }}
+              >
+                Save this search
+              </button>
+              <p role="status">{savedNotice}</p>
+            </div>
+          )}
+          {broaden && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                handleSend("Yes, search all campus areas for the same item.")
+              }
+            >
+              Search all campus areas
+            </button>
+          )}
           <h2 className="agent-sidebar-title">Your report so far</h2>
 
           <div className="agent-summary">
             <div className="agent-summary-row">
               <span className="agent-summary-icon highlighted">
-                <CategoryIcon
-                  size={18}
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
+                <CategoryIcon size={18} strokeWidth={1.5} aria-hidden="true" />
               </span>
               <div>
                 <div className="agent-summary-value">{category.label}</div>
@@ -257,11 +353,7 @@ export default function AgentPage() {
 
             <div className="agent-summary-row">
               <span className="agent-summary-icon">
-                <MapPin
-                  size={18}
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
+                <MapPin size={18} strokeWidth={1.5} aria-hidden="true" />
               </span>
               <div>
                 <div
@@ -271,22 +363,16 @@ export default function AgentPage() {
                 >
                   {reportSummary.location ?? "Not yet known"}
                 </div>
-                <div className="agent-summary-label">
-                  Area searched
-                </div>
+                <div className="agent-summary-label">Area searched</div>
               </div>
             </div>
           </div>
 
           <p className="agent-privacy-note">
-            <ShieldCheck
-              size={16}
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
+            <ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />
             <span>
-              FoundYou helps you compare possible matches. It does not
-              determine ownership.
+              FoundYou helps you compare possible matches. It does not determine
+              ownership.
             </span>
           </p>
         </aside>
@@ -309,16 +395,13 @@ export default function AgentPage() {
             {messages.length === 0 && (
               <p className="agent-empty-state">
                 Describe what you lost — color, any unique details, and where
-                you last had it — and the agent will search reports.
-                If the location or time is unknown, say so.
+                you last had it — and the agent will search reports. If the
+                location or time is unknown, say so.
               </p>
             )}
 
             {messages.map((message, index) => (
-              <div
-                key={index}
-                className={`agent-message ${message.role}`}
-              >
+              <div key={index} className={`agent-message ${message.role}`}>
                 {message.role === "assistant" && (
                   <span className="agent-avatar" aria-hidden="true" />
                 )}
@@ -356,9 +439,7 @@ export default function AgentPage() {
                         </span>
                       </span>
 
-                      <span className="agent-match-badge">
-                        Possible match
-                      </span>
+                      <span className="agent-match-badge">Possible match</span>
                     </button>
                   ))}
                 </div>
@@ -429,21 +510,46 @@ export default function AgentPage() {
           </div>
         </main>
       </div>
-      <dialog ref={dialogRef} className="agent-detail-dialog" aria-labelledby="match-details-title" onClose={() => setDetails([])}>
+      <dialog
+        ref={dialogRef}
+        className="agent-detail-dialog"
+        aria-labelledby="match-details-title"
+        onClose={() => setDetails([])}
+      >
         <h2 id="match-details-title">Possible matches</h2>
-        <p>Compare the details. Ownership must be verified separately.</p>
-        {details.map((item) => (
+        <p>
+          Compare the item details. You can view photos for your own reports or finder-approved claims. Other photos unlock after claim approval.
+        </p>
+        {detailLoading && <p role="status">Loading item photo and details…</p>}
+        {details.map((summary) => {
+          const view = detailViews[summary.id];
+          const item = view ?? summary;
+          const photo = itemPhoto(view?.image_url);
+          const issue = detailIssues[summary.id];
+          return (
           <article key={item.id}>
-            {itemPhoto(item.image_url) && <img src={itemPhoto(item.image_url)} alt={item.item_type.replaceAll("_", " ")} />}
+            {photo && !issue && <img src={photo} alt={item.item_type.replaceAll("_", " ")} onError={() => setDetailIssues(current => ({...current, [item.id]: "The photo could not be loaded. Please try again."}))} />}
+            {!detailLoading && view?.photo_access === "approval_required" && <p className="agent-photo-notice">Photo locked. Use Request return to send private identifying details. The photo unlocks after the finder approves your claim.</p>}
+            {issue && <p role="alert">{issue}</p>}
+            {issue && <button type="button" onClick={() => setDetailRetry(value => value + 1)}>Retry item photo</button>}
             <h3>{capitalize(item.colors.join(" "))} {item.item_type.replaceAll("_", " ")}</h3>
             <p>{item.description || "No description recorded."}</p>
             <p>Location: {item.location_detail || item.area || "Not recorded"}</p>
             <p>Found: {item.found_at?.slice(0, 10) || "Not recorded"}</p>
             {item.brand && <p>Brand: {item.brand}</p>}
+            {view?.pickup_location && <p>Pickup: {view.pickup_location}</p>}
             <p>Reference: {item.id}</p>
+            <a className="fy-btn fy-btn-primary" href={`/account?claim=${encodeURIComponent(item.id)}`}>Request return</a>
           </article>
-        ))}
-        <button type="button" className="fy-btn fy-btn-primary" onClick={() => dialogRef.current?.close()}>Close</button>
+          );
+        })}
+        <button
+          type="button"
+          className="fy-btn fy-btn-primary"
+          onClick={() => dialogRef.current?.close()}
+        >
+          Close
+        </button>
       </dialog>
     </div>
   );

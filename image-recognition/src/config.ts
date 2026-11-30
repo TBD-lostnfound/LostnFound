@@ -2,9 +2,16 @@ import { resolve } from "node:path";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 // Shares the repo-root .env (OPENROUTER_API_KEY lives there).
-try { process.loadEnvFile(resolve(ROOT, "../.env")); } catch { /* fall back to the real environment */ }
+try {
+  process.loadEnvFile(resolve(ROOT, "../.env"));
+} catch {
+  /* fall back to the real environment */
+}
 
 export const config = {
+  serviceToken: process.env.IMAGE_SERVICE_TOKEN ?? "",
+  publicOrigin: process.env.PUBLIC_ORIGIN ?? "http://localhost:5174",
+  staffIds: (process.env.STAFF_USER_IDS ?? "").split(",").filter(Boolean),
   port: Number(process.env.IMAGE_RECOGNITION_PORT ?? 8790),
   openrouterKey: process.env.OPENROUTER_API_KEY ?? "",
   visionModel: process.env.VISION_MODEL ?? "openai/gpt-6-luna",

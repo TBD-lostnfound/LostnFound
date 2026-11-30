@@ -1,3 +1,5 @@
+> This version requires the account/storage migration and service-secret setup in [upgrade.md](upgrade.md). Read it before deploying.
+
 # Deployment (Google Cloud)
 
 **Owner:** Selena · **GCP project:** `lostnfound-370` · **Region:** `us-east1`
@@ -43,13 +45,13 @@ To deploy by hand (needs access to the GCP project), from the repo root:
 gcloud builds submit --config cloudbuild.yaml
 ```
 
-About 3 minutes. Auto-deploy on every merge to `main` is coming next; it runs this same file.
+Merges to `main` trigger the configured Cloud Build deployment. This version runs typechecks, self-checks, and the UI build first. Deployment duration varies.
 
 ## Settings on the cloud
 
 | Service | Setting | Value |
 |---|---|---|
-| Photo reader | `GCS_BUCKET` | `lostnfound-370-images`: photos and `items.json` are saved in this private bucket, because Cloud Run's disk is wiped on every restart |
+| Photo reader | `GCS_BUCKET` | `lostnfound-370-images`: photos and `state-v2.json` (legacy `items.json` is imported once) are saved in this private bucket, because Cloud Run's disk is wiped on every restart |
 | Photo reader | `OPENROUTER_API_KEY` | read from **Secret Manager** (`openrouter-api-key`), never from a file |
 | Agent | `MOCK_MODE` | `false` (real AI) |
 | Agent | `OPENROUTER_MODEL` | `openai/gpt-6-luna` |

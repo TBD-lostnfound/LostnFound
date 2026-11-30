@@ -1,5 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import AccountGate from "./AccountGate";
+import AccountPage from "./AccountPage";
 import ReportItem from "./reportItem";
 import HomePage from "./HomePage";
 import LostCategory from "./lostItemCategory";
@@ -12,11 +14,19 @@ const page = window.location.pathname.replace(/\/+$/, "") || "/";
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {page === "/found/report" ? (
-      <ReportItem />
+      <AccountGate>
+        <ReportItem />
+      </AccountGate>
     ) : page === "/lost/agent" ? (
-      <AgentPage />
+      <AccountGate>
+        <AgentPage />
+      </AccountGate>
     ) : page === "/lost/category" ? (
       <LostCategory />
+    ) : page === "/account" ? (
+      <AccountGate>
+        <AccountPage />
+      </AccountGate>
     ) : page === "/about" ? (
       <AboutPage />
     ) : (

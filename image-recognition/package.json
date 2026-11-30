@@ -6,7 +6,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "selfcheck": "node --import tsx check-report-flow.mjs"
+    "selfcheck": "node --import tsx check-report-flow.mjs && node --import tsx check-storage.mjs"
   },
   "dependencies": {
     "@google-cloud/storage": "^8.4.0",

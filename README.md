@@ -18,9 +18,15 @@ FoundYou is a campus lost and found. Students who lost something describe it to 
 
 The website calls relative paths like `/api/chat`. On a laptop, the Vite dev server forwards them to the agent and the photo reader; online, nginx does the same.
 
+## Reliability, accounts, and returns
+
+Read [the upgrade and setup guide](docs/upgrade.md) before deploying this version. It adds account
+sign-in, private claims, finder-managed reports, saved searches, in-app alerts, and browser drafts.
+Safe item summaries require sign-in; photos and pickup locations require an approved claim or finder/staff access.
+
 ## Run it locally
 
-You need Node.js with npm.
+You need Node.js 24 or newer with npm. Set PUBLIC_ORIGIN and a shared IMAGE_SERVICE_TOKEN as described in the upgrade guide.
 
 1. Copy `.env.example` to `.env` in the repo root. With `MOCK_MODE=true` (the default), the agent uses scripted replies and needs no API key. Reading photos always needs an `OPENROUTER_API_KEY`; to use the real AI in the agent too, add the key and set `MOCK_MODE=false`.
 2. In three terminals, install and start each service:

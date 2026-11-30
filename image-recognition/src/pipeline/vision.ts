@@ -23,48 +23,98 @@ Never transcribe card numbers, ID numbers, barcodes, dates of birth or phone num
 CAPTION: 2-4 factual sentences a person would recognise their own item from: type, colors, material, brand if evidenced, and every distinguishing mark. Nuanced color words (navy, maroon) belong here.
 SEARCH_TERMS: up to 8 words people commonly use for this kind of item, including everyday brand-generic names (e.g. "AirPods" for earbuds), even if the brand isn't confirmed.`;
 
-const { $schema: _, ...JSON_SCHEMA } = z.toJSONSchema(Extraction) as Record<string, unknown>;
+const { $schema: _, ...JSON_SCHEMA } = z.toJSONSchema(Extraction) as Record<
+  string,
+  unknown
+>;
 
-export interface VisionResult { extraction: Extraction; latency_ms: number; cost_usd: number | null; model: string }
+export interface VisionResult {
+  extraction: Extraction;
+  latency_ms: number;
+  cost_usd: number | null;
+  model: string;
+}
 
-async function callOnce(jpeg: Buffer): Promise<{ raw: string; cost: number | null }> {
-  if (!config.openrouterKey) throw new Error("OPENROUTER_API_KEY is not set in the repo-root .env");
+async function callOnce(
+  jpeg: Buffer,
+): Promise<{ raw: string; cost: number | null }> {
+  if (!config.openrouterKey)
+    throw new Error("OPENROUTER_API_KEY is not set in the repo-root .env");
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
-    headers: { Authorization: `Bearer ${config.openrouterKey}`, "Content-Type": "application/json", "X-Title": "FoundYou image recognition" },
+    signal: AbortSignal.timeout(45000),
+    headers: {
+      Authorization: `Bearer ${config.openrouterKey}`,
+      "Content-Type": "application/json",
+      "X-Title": "FoundYou image recognition",
+    },
     body: JSON.stringify({
       model: config.visionModel,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: [
-          { type: "text", text: "Catalog the found object in this photo." },
-          { type: "image_url", image_url: { url: `data:image/jpeg;base64,${jpeg.toString("base64")}`, detail: "high" } },
-        ] },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "Catalog the found object in this photo." },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
+                detail: "high",
+              },
+            },
+          ],
+        },
       ],
-      response_format: { type: "json_schema", json_schema: { name: "found_item", strict: true, schema: JSON_SCHEMA } },
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: "found_item", strict: true, schema: JSON_SCHEMA },
+      },
       reasoning: { effort: "low" },
-      provider: { require_parameters: true, data_collection: "deny", zdr: true },
+      provider: {
+        require_parameters: true,
+        data_collection: "deny",
+        zdr: true,
+      },
       usage: { include: true },
     }),
   });
   const body: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${JSON.stringify(body.error ?? body).slice(0, 500)}`);
+  if (!res.ok)
+    throw new Error(
+      `OpenRouter ${res.status}: ${JSON.stringify(body.error ?? body).slice(0, 500)}`,
+    );
   const raw = body.choices?.[0]?.message?.content;
-  if (typeof raw !== "string") throw new Error("OpenRouter returned no content");
-  return { raw, cost: typeof body.usage?.cost === "number" ? body.usage.cost : null };
+  if (typeof raw !== "string")
+    throw new Error("OpenRouter returned no content");
+  return {
+    raw,
+    cost: typeof body.usage?.cost === "number" ? body.usage.cost : null,
+  };
 }
 
 export async function extract(jpeg: Buffer): Promise<VisionResult> {
   const started = Date.now();
-  let cost = 0, lastError: unknown;
+  let cost = 0,
+    lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const r = await callOnce(jpeg);
       cost += r.cost ?? 0;
       const parsed = Extraction.safeParse(JSON.parse(r.raw));
-      if (parsed.success) return { extraction: parsed.data, latency_ms: Date.now() - started, cost_usd: cost || null, model: config.visionModel };
-      lastError = new Error(`Schema mismatch: ${parsed.error.message.slice(0, 300)}`);
-    } catch (e) { lastError = e; }
+      if (parsed.success)
+        return {
+          extraction: parsed.data,
+          latency_ms: Date.now() - started,
+          cost_usd: cost || null,
+          model: config.visionModel,
+        };
+      lastError = new Error(
+        `Schema mismatch: ${parsed.error.message.slice(0, 300)}`,
+      );
+    } catch (e) {
+      lastError = e;
+    }
   }
   throw lastError;
 }

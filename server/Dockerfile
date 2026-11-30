@@ -9,6 +9,7 @@ COPY server/package.json server/package-lock.json ./
 RUN npm ci
 
 COPY server/ ./
+COPY shared/ /app/shared/
 COPY docs/ /app/docs/
 COPY prompts/ /app/prompts/
 
