@@ -8,7 +8,7 @@ import {
   SendHorizontal,
 } from "lucide-react";
 import "./agentPage.css";
-import { api, loadDraft, saveDraft, clearDraft } from "./api";
+import { api, loadDraft, saveDraft, clearDraft, session } from "./api";
 import { categories } from "./categories";
 
 // Public fields returned by the agent's get_item tool.
@@ -57,11 +57,22 @@ function itemPhoto(url: string | undefined, id: string) {
   }
 }
 
+// Demo mode: "This might be mine" hands the match and what the person told the assistant to the demo
+// account, where the lost and found admin checks it with them (see ui/src/demo/ClaimHandoff.tsx).
+function claimLink(itemId: string, itemType: string, args: Record<string, unknown> | null) {
+  const q = new URLSearchParams({ item: itemId, type: String(args?.item_type ?? itemType) });
+  if (typeof args?.area === "string" && args.area) q.set("area", args.area);
+  if (typeof args?.lost_after === "string") q.set("when", args.lost_after);
+  if (typeof args?.keywords === "string" && args.keywords) q.set("details", args.keywords);
+  return `/demo/claim?${q}`;
+}
+
 function capitalize(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export default function AgentPage() {
+  const demo = Boolean((session() as { demo?: boolean }).demo);
   const categoryId = new URLSearchParams(window.location.search).get(
     "category",
   );
@@ -521,7 +532,9 @@ export default function AgentPage() {
       >
         <h2 id="match-details-title">Possible matches</h2>
         <p>
-          Compare the item details and small photo preview. Use Request return to send identifying details that are not visible in the preview. The finder reviews your claim before arranging a return.
+          {demo
+            ? "Compare the details and photo preview. If one looks like yours, tap This might be mine. The lost and found admin checks it with you before you collect it."
+            : "Compare the item details and small photo preview. Use Request return to send identifying details that are not visible in the preview. The finder reviews your claim before arranging a return."}
         </p>
         {detailLoading && <p role="status">Loading item photo and details…</p>}
         {details.map((summary) => {
@@ -547,7 +560,9 @@ export default function AgentPage() {
             {item.brand && <p>Brand: {item.brand}</p>}
             {view?.pickup_location && <p>Pickup: {view.pickup_location}</p>}
             <p>Reference: {item.id}</p>
-            <a className="fy-btn fy-btn-primary" href={`/account/messages/pending?claim=${encodeURIComponent(item.id)}`}>Request return</a>
+            {demo
+              ? <a className="fy-btn fy-btn-primary" href={claimLink(item.id, item.item_type, searchArgs)}>This might be mine</a>
+              : <a className="fy-btn fy-btn-primary" href={`/account/messages/pending?claim=${encodeURIComponent(item.id)}`}>Request return</a>}
           </article>
           );
         })}

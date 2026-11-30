@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { ROOT } from "./lists.js";
+import { demoWording } from "./scope.js";
 try {
   process.loadEnvFile(resolve(ROOT, ".env"));
 } catch {}
@@ -84,7 +85,9 @@ createServer(async (req, res) => {
       )
     )
       return send(400, { error: "Invalid conversation." });
-    return send(200, await runTurn(messages));
+    const result = await runTurn(messages);
+    if (session.demo) for (const m of result.newMessages) m.content = demoWording(m.content);
+    return send(200, result);
   } catch (e) {
     console.error("Chat failed:", (e as Error).message);
     return send(502, {
