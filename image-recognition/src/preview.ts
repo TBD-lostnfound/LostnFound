@@ -15,7 +15,7 @@ export function registerPreview(accounts: Hono) {
     if (!input.success) return c.json({ error: "Keep crop and blur rectangles inside the photo (up to 12 areas)." }, 400);
     const status = await transaction(s => {
       const item = s.items.find(i => i.id === c.req.param("id") && (i.owner_id === auth.user.id || config.staffIds.includes(auth.user.id)));
-      if (!item) return 404;
+      if (!item || item.deletion_pending) return 404;
       if ((item.revision ?? 1) !== input.data.revision) return 409;
       item.preview_hidden = !input.data.visible;
       if (item.finder_report) item.finder_report.share_preview = input.data.visible;

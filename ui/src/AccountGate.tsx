@@ -10,6 +10,8 @@ export default function AccountGate({ children, staffOnly = false }: { children:
     [recovery, setRecovery] = useState(""),
     [backup, setBackup] = useState(""),
     [busy, setBusy] = useState(false);
+  const [sso,setSso]=useState(false);
+  useEffect(()=>{fetch("/api/account/auth/sso/config").then(r=>r.ok?r.json():Promise.resolve({enabled:false})).then(d=>setSso(Boolean(d.enabled))).catch(()=>{});},[]);
   const reload = () => {
     setError("");
     refreshSession()
@@ -62,7 +64,7 @@ export default function AccountGate({ children, staffOnly = false }: { children:
         </button>
       </main>
     );
-  if (auth?.user) return <>{children}</>;
+  if (auth?.user) return <>{auth.localTest&&<p className="local-test-banner" role="status">Local test build · Emails stay in the simulated local inbox · Campus-email verification is simulated.</p>}{children}</>;
   if (!auth && !error)
     return (
       <main className="account-shell" role="status">
@@ -82,6 +84,7 @@ export default function AccountGate({ children, staffOnly = false }: { children:
       <p>
         {staffOnly ? "Use your existing FoundYou account assigned staff access by the app administrator. A new account or campus-email badge does not grant staff access." : "Accounts protect reports and private claim answers. This is a FoundYou account; it does not verify Emory enrollment."}
       </p>
+      {sso&&<p><a className="fy-btn fy-btn-secondary" href="/api/account/auth/sso/start">Institutional sign-in</a></p>}
       <form onSubmit={submit} className="account-form">
         <label>
           Username

@@ -9,6 +9,20 @@ try {
 }
 
 export const config = {
+  sensitiveRouting:process.env.SENSITIVE_ROUTING!=="false",
+  oidcIssuer:process.env.OIDC_ISSUER??"",oidcClientId:process.env.OIDC_CLIENT_ID??"",oidcSecret:process.env.OIDC_CLIENT_SECRET??"",
+  turnstileSiteKey:process.env.TURNSTILE_SITE_KEY??"",turnstileSecret:process.env.TURNSTILE_SECRET_KEY??"",
+  stripeKey:process.env.STRIPE_SECRET_KEY??"",stripeWebhook:process.env.STRIPE_WEBHOOK_SECRET??"",stripeSubscriptionPrice:process.env.STRIPE_SUBSCRIPTION_PRICE??"",
+  schedulerAccount: process.env.SCHEDULER_ACCOUNT ?? "",
+  schedulerAudience: process.env.SCHEDULER_AUDIENCE ?? "",
+  localMode: process.env.LOCAL_TEST_MODE === "true",
+  emailMode: process.env.EMAIL_DELIVERY_MODE ?? "resend",
+  safetyEnabled: process.env.PHOTO_SAFETY_ENABLED !== "false",
+  retentionEnabled: process.env.RETENTION_ENABLED === "true",
+  retentionDays: Math.max(7, Number(process.env.RETENTION_DAYS) || 180),
+  dailyAICalls: Math.max(1, Number(process.env.AI_DAILY_REQUEST_LIMIT) || 300),
+  dailyAIDollars: Math.max(.01, Number(process.env.AI_DAILY_KNOWN_COST_LIMIT) || 5),
+  host: process.env.IMAGE_SERVICE_HOST ?? "0.0.0.0",
   resendKey: process.env.RESEND_API_KEY ?? "",
   emailFrom: process.env.EMAIL_FROM ?? "",
   campusDomains: (process.env.CAMPUS_EMAIL_DOMAINS ?? "emory.edu").split(",").map(s => s.trim().toLowerCase()).filter(Boolean),

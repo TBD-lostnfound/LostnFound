@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/TBD-lostnfound/LostnFound",
+  "base_commit": "24402a17a114a7e71d759ae9228607bb1da3b6c6",
+  "base_tree": "b0da07536f667e35395e14e73f8cc53838555ff9",
+  "scope": "Additional feasible software upgrades; external integrations/native release status in UPGRADES_ONLY.md",
+  "omitted_nonruntime_asset": "docs/ui/FoundYou UI.pdf",
+  "contains_private_runtime_data": false,
+  "patch_baseline": "GitHub main 24402a17a114a7e71d759ae9228607bb1da3b6c6; includes both upgrade sets"
+}

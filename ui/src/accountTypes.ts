@@ -11,6 +11,8 @@ export type Item = {
   pickup_location?: string;
   revision?: number;
   preview_hidden?: boolean;
+  photo_safety?: {status:string;reason:string};
+  deletion_pending?:boolean;
   custody?: {desk: string;receivedAt: string;releasedAt?: string};
   preview_edit?: { crop: {x: number; y: number; width: number; height: number}; blur: {x: number; y: number; width: number; height: number}[] };
   analysis_status?: string;

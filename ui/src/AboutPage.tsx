@@ -20,7 +20,7 @@ const differences: Card[] = [
 ];
 
 const safeguards = [
-  { title: "Nothing is posted publicly.", text: "Signed-in users can search summaries and view small photo previews. Private claim answers and full-size photos have separate access controls." },
+  { title: "You control public sharing.", text: "Only explicitly opted-in coarse summaries appear in the community feed. Screened photo previews require sign-in and finder sharing. Private notes, serial numbers, claim answers and full-size photos have separate access controls." },
   { title: "Small previews help you recognize a possible match.", text: "The finder reviews private identifying details before approving a return. Full-size photos and pickup details require approval." },
   { title: "Owners confirm details only they would know", text: "before a return is arranged." },
 ];

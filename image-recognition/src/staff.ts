@@ -147,6 +147,7 @@ export function registerStaff(accounts: Hono) {
       const old = item.custody;
       item.custody = { desk: p.data.desk, reference: p.data.reference, note: p.data.note,
         receivedAt: old && !old.releasedAt ? old.receivedAt : new Date().toISOString(), receivedBy: old && !old.releasedAt ? old.receivedBy : auth.user.id };
+      if(item.finder_report?.report_mode==="sighting"){item.finder_report.report_mode="collected";item.finder_report.collected_confirmed=true;}
       item.pickup_location = p.data.desk; item.revision = (item.revision ?? 1) + 1;
       audit(s, auth.user.id, old && !old.releasedAt ? "custody.updated" : "custody.received", p.data.note, { itemId: item.id });
       return 200;

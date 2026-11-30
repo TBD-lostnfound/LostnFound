@@ -35,6 +35,7 @@ export function internal(c: Context) {
 }
 // Keep metadata and image-byte access under the same account permission check.
 export function canViewPhoto(userId: string, item: Item, state: State) {
+  if(item.deletion_pending)return false;
   return item.owner_id === userId || config.staffIds.includes(userId) ||
     (item.system.status !== "withdrawn" && state.claims.some(claim =>
       claim.itemId === item.id && claim.userId === userId &&

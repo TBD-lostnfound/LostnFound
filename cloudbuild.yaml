@@ -33,6 +33,7 @@ steps:
         npm --prefix image-recognition run typecheck
         npm --prefix server run selfcheck
         npm --prefix image-recognition run selfcheck
+        npm --prefix ui run selfcheck
         npm --prefix ui run build
     waitFor: ["-"]
   # 1. Build the 3 containers at the same time ('-' = don't wait for earlier steps).

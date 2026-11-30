@@ -6,14 +6,15 @@ import { config } from "./config.js";
 import { readState, transaction, takeLimit } from "./state.js";
 import { threadAccess, peerId, contactBlocked, limit, mailConfigured, secretHash, equalHash, sendMail } from "./community.js";
 
+import {localDelivery,campusVerified} from "./local-mail.js";
 import { audit } from "./staff-policy.js";
 export function registerCommunity(accounts: Hono) {
   accounts.get("/settings", async c => {
     const auth = await identity(c);
     if (!auth) return c.json({ error: "Sign in first." }, 401);
     const s = await readState(), user = s.users.find(u => u.id === auth.user.id)!;
-    return c.json({ emailConfigured: mailConfigured(), campusDomains: config.campusDomains,
-      email: user.campusEmail ?? "", verifiedAt: user.campusVerifiedAt ?? null,
+    return c.json({ emailConfigured: mailConfigured(), localDelivery:localDelivery(), isStaff:config.staffIds.includes(auth.user.id), campusDomains: config.campusDomains,
+      email: user.campusEmail ?? "", verificationMethod:user.verificationMethod??"email", verifiedAt: user.campusVerifiedAt ?? null,
       preferences: user.preferences ?? { messages: false, claims: false },
       pendingEmail: user.emailChallenge && user.emailChallenge.expires > Date.now() ? user.emailChallenge.email : "",
       blocked: (user.blockedUsers ?? []).map(id => ({ id, username: s.users.find(u => u.id === id)?.username ?? "Account" })),
@@ -49,18 +50,19 @@ export function registerCommunity(accounts: Hono) {
       challenge.attempts++;
       if (!equalHash(challenge.hash, secretHash(`email:${user.id}:${challenge.email}`, input.data.code))) return false;
       if (s.users.some(u => u.id !== user.id && u.campusEmail === challenge.email)) return false;
-      user.campusEmail = challenge.email; user.campusVerifiedAt = new Date().toISOString(); delete user.emailChallenge;
+      user.campusEmail = challenge.email; user.campusVerifiedAt = new Date().toISOString(); user.verificationMethod=localDelivery()?"local_test":"email"; delete user.emailChallenge;
       return true;
     });
     return ok ? c.json({ ok: true }) : c.json({ error: "Code is invalid, expired, or unavailable. Request a new code if needed." }, 400);
   });
   accounts.patch("/settings", async c => {
     const auth = (await identity(c))!;
-    const input = z.object({ messages: z.boolean(), claims: z.boolean() }).strict().safeParse(await c.req.json().catch(() => null));
+    const input = z.object({ messages: z.boolean(), claims: z.boolean(), matches:z.boolean().optional(), operations:z.boolean().optional() }).strict().safeParse(await c.req.json().catch(() => null));
     if (!input.success) return c.json({ error: "Choose your notification preferences." }, 400);
     const ok = await transaction(s => {
       const user = s.users.find(u => u.id === auth.user.id)!;
-      if ((input.data.messages || input.data.claims) && (!user.campusEmail || !mailConfigured())) return false;
+      if ((input.data.messages || input.data.claims || input.data.matches || input.data.operations) && (!user.campusEmail || !mailConfigured())) return false;
+      if(input.data.operations&&!config.staffIds.includes(user.id))return false;
       user.preferences = input.data;
       return true;
     });
@@ -69,7 +71,7 @@ export function registerCommunity(accounts: Hono) {
   accounts.delete("/email", async c => {
     const auth = (await identity(c))!;
     await transaction(s => { const u = s.users.find(u => u.id === auth.user.id)!;
-      delete u.campusEmail; delete u.campusVerifiedAt; delete u.emailChallenge; u.preferences = { messages: false, claims: false };
+      delete u.campusEmail; delete u.campusVerifiedAt; delete u.verificationMethod; delete u.emailChallenge; u.preferences = { messages: false, claims: false };
       for (const j of s.mailJobs.filter(j => j.userId === u.id)) { j.done = true; delete j.payload; }
     });
     return c.json({ ok: true });

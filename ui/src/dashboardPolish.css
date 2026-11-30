@@ -1,0 +1,152 @@
+/* Shared dashboard controls. These rules deliberately exclude brand artwork and chat bubbles. */
+:is(.account-shell, .staff-shell, .feature-shell, .report-page) :is(button, input, select, textarea) { font-family: inherit; }
+:is(.account-shell, .staff-shell, .feature-shell) :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+.account-form :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]) {
+  display: block; width: 100%; min-height: 46px; padding: 12px 14px;
+  border: 1px solid var(--fy-line-strong); border-radius: 12px;
+  color: var(--fy-ink); background: #fffdf9; font-size: 14px; line-height: 1.5;
+}
+.account-form input[type="file"] { padding: 10px; }
+.account-form input[type="file"]::file-selector-button { border: 1px solid var(--fy-line-strong); border-radius: 8px; padding: 8px 12px; margin-right: 10px; background: #fff0d6; font: inherit; color: var(--fy-ink); }
+.account-form :is(input[type="checkbox"], input[type="radio"]) {
+  width: 18px !important; height: 18px; min-height: 18px; margin: 3px 0 0; padding: 0;
+  flex: 0 0 18px; accent-color: #c97700; cursor: pointer;
+}
+.account-form label { min-width: 0; font-size: 14px; line-height: 1.55; }
+.account-form label:has(> :is(input[type="checkbox"], input[type="radio"])) { display: flex; align-items: flex-start; gap: 10px; font-weight: 500; }
+.account-form label.feature-colour { display: inline-flex; margin: 5px; padding: 7px 10px; border: 1px solid var(--fy-line); border-radius: 999px; }
+:is(.account-shell, .staff-shell, .feature-shell) button:not(.fy-btn):not(.thread-choice):not(.dashboard-motion-toggle):not(.report-color) {
+  min-height: 42px; padding: 10px 15px; border: 1px solid var(--fy-line-strong); border-radius: 11px;
+  background: #fffdf9; color: var(--fy-ink); font-size: 13px; line-height: 1.45; white-space: normal;
+}
+:is(.account-shell, .staff-shell, .feature-shell) button[aria-pressed="true"]:not(.thread-choice) { background: #25283f; color: white; border-color: #25283f; }
+:is(.account-shell, .staff-shell, .feature-shell) button:disabled { opacity: .5; cursor: not-allowed; }
+:is(.account-shell, .staff-shell, .feature-shell) .account-actions { gap: 10px; }
+:is(.account-shell, .staff-shell, .feature-shell) .account-actions > :is(a, button) { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.account-form > button { justify-self: start; }
+.account-form textarea { resize: vertical; }
+:is(.account-shell, .staff-shell, .feature-shell) :is(input, select, textarea):focus-visible { outline: 3px solid #ffa51666; outline-offset: 2px; border-color: #d58b1c; }
+
+/* Personal reports/messages: compact navigation and consistent card boundaries. */
+.account-dashboard > .account-toolbar { justify-content: flex-start; margin: 0 0 24px; padding: 14px; border: 1px solid var(--fy-line); background: #fffdf9; border-radius: 18px; gap: 8px; }
+.account-toolbar > a { padding: 9px 11px; text-decoration: none; border-radius: 9px; font-size: 12px; line-height: 1.45; }
+.account-toolbar > .account-home-link { order: -1; margin-right: auto; font-weight: 800; color: var(--fy-ink); font-size: 15px; }
+.account-toolbar > a:hover { background: var(--fy-orange-soft); }
+.account-dashboard .account-identity { padding: 12px 16px; border: 1px solid var(--fy-line); border-radius: 12px; background: #fffdf8; }
+.account-dashboard .account-identity summary { padding: 0; font-size: 13px; }
+.dashboard-nav a, .dashboard-stat, .dashboard-stat > div { min-width: 0; }
+.dashboard-nav a small, .dashboard-stat span { overflow-wrap: anywhere; }
+.account-dashboard .dashboard-report > h3 { line-height: 1.45; }
+.account-dashboard .dashboard-report .account-photo { display: block; margin: 18px 0; max-width: 100%; }
+.account-dashboard .dashboard-report .account-actions { margin-bottom: 0; }
+.account-dashboard .thread-choice { white-space: normal; min-width: 0; color: var(--fy-ink); }
+.account-dashboard .thread-title { min-width: 0; overflow-wrap: anywhere; }
+.account-dashboard .conversation { overflow-wrap: anywhere; }
+.account-dashboard .message-compose textarea { min-height: 105px; line-height: 1.6; }
+.account-dashboard .conversation > header h3 { line-height: 1.45; }
+.account-dashboard .conversation-tools, .account-dashboard .pickup-panel { padding: 20px 0; }
+.account-dashboard .community-settings { max-width: none; margin: 24px 0; }
+.account-dashboard .community-settings > h2 { margin-top: 0; }
+
+/* New community and private tools use the same card/form language. */
+.feature-shell { width: 100%; max-width: 1200px; margin: 18px auto 56px; padding: 24px; }
+.feature-shell > h1 { margin: 0 0 14px; font-size: clamp(27px, 3.5vw, 38px); line-height: 1.2; letter-spacing: -.04em; }
+.feature-shell .feature-nav a { text-decoration: none; font-size: 13px; line-height: 1.45; }
+.feature-shell .feature-grid > .account-card { margin: 0; }
+.feature-shell .account-card { border-color: var(--fy-line); border-radius: 20px; }
+.feature-shell .account-card h2 { margin-top: 0; }
+.feature-shell :is(p, label) { line-height: 1.65; }
+.feature-shell .account-form > fieldset { min-width: 0; padding: 14px; border: 1px solid var(--fy-line); border-radius: 14px; }
+.feature-shell fieldset > legend { color: var(--fy-muted); font-size: 13px; font-weight: 700; padding: 0 6px; }
+.feature-shell :is(a, p, h3) { overflow-wrap: anywhere; }
+.feature-shell .account-card .account-card { padding: 18px; background: #fbf8f3; box-shadow: none; }
+
+/* Staff controls: keep labels, review notes and optional switches aligned. */
+.staff-shell .staff-card { padding: clamp(18px, 2.3vw, 28px); }
+.staff-shell .staff-card :is(h2, h3) { line-height: 1.4; }
+.staff-shell .staff-card .account-form { width: 100%; max-width: 760px; margin-top: 18px; }
+.staff-shell .staff-check { line-height: 1.6; align-items: flex-start; font-size: 14px; }
+.staff-shell .staff-check input { width: 18px !important; height: 18px; margin-top: 4px; flex: 0 0 18px; accent-color: #c97700; }
+.staff-shell .staff-operations > section:not(.staff-card) { margin: 30px 0; }
+.staff-shell .staff-review-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 20px; }
+.staff-shell .staff-review-photos :is(figure, img) { width: 100%; min-width: 0; max-width: 100%; }
+.staff-shell .staff-review-photos img { height: 220px; object-fit: contain; border: 1px solid var(--fy-line); border-radius: 12px; background: #faf8f3; }
+.staff-shell .staff-mail-text { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.staff-shell .staff-card fieldset { margin: 20px 0; padding: 18px; border: 1px solid var(--fy-line); border-radius: 14px; }
+.staff-shell .staff-card fieldset legend { padding: 0 6px; color: var(--fy-muted); font-size: 13px; }
+.staff-shell .staff-card > label.account-form { margin: 18px 0; font-size: 14px; }
+.staff-shell .staff-content, .staff-shell .staff-heading, .staff-shell .staff-stats > a { min-width: 0; }
+.staff-shell .staff-message-log article { min-width: 0; }
+
+/* Found-report page: the photo panel follows the viewport, not the full form height. */
+.report-page .report-layout { grid-template-columns: minmax(280px, 31%) minmax(0, 1fr); }
+.report-page .report-upload { display: block; padding: 46px 28px; }
+.report-upload > .report-upload-content { position: sticky; top: 34px; display: flex; flex-direction: column; align-items: center; padding: 16px 0; }
+.report-page .report-details { max-width: 980px; min-width: 0; padding: 46px clamp(24px, 4vw, 64px) 64px; }
+.report-page .report-description { margin-bottom: 24px; }
+.report-page .report-form-fields { display: flex; flex-direction: column; gap: 20px; }
+.report-page .report-details form { gap: 20px; }
+.report-page .report-details :is(legend, .report-label) { float: none; }
+.report-page .report-details .report-card, .report-page .report-details .report-row { display: block; padding: 24px; border-radius: 20px; }
+.report-page .report-details .report-options { display: grid; gap: 18px; }
+.report-draft-option { margin: 0 0 22px; padding: 16px 18px; border: 1px solid var(--fy-line); border-radius: 14px; background: #fffdf9; }
+.report-page .report-check { display: grid; grid-template-columns: 19px minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; font-size: 14px; line-height: 1.55; cursor: pointer; }
+.report-page .report-check input { width: 18px; height: 18px; margin: 3px 0 0; padding: 0; accent-color: #c97700; }
+.report-check span { min-width: 0; }
+.report-check strong { display: block; font-size: 14px; font-weight: 650; }
+.report-check small { display: block; margin-top: 5px; color: var(--fy-muted); line-height: 1.6; font-size: 12px; font-weight: 400; }
+.report-status-note { padding: 12px 16px; margin: 0 0 18px; border: 1px solid #e8d9b6; border-radius: 12px; background: #fff5e0; color: #67470a; font-size: 13px; line-height: 1.55; }
+.report-field { display: grid; gap: 9px; font-size: 14px; font-weight: 650; }
+.report-field small { color: var(--fy-muted); font-weight: 400; }
+.report-page .report-details :is(.report-text-input, .report-field input, .report-field select, .rect-inputs input) { display: block; width: 100%; min-width: 0; min-height: 48px; padding: 12px 14px; border: 1px solid var(--fy-line-strong); border-radius: 12px; background: #fbf8f3; color: var(--fy-ink); font: inherit; font-size: 14px; line-height: 1.5; }
+.report-tool-link { display: inline-flex; align-items: center; gap: 6px; color: #78500e; font-size: 13px; font-weight: 650; text-underline-offset: 4px; line-height: 1.6; }
+.report-section-title { margin: 0; font-size: 18px; letter-spacing: -.3px; }
+.report-page .report-sharing { display: grid !important; gap: 20px; }
+.report-page .report-sharing .report-hint { margin: -10px 0 0; line-height: 1.6; }
+.report-location-assist { margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--fy-line-strong); }
+.report-location-assist summary { color: #72501a; font-size: 13px; font-weight: 650; cursor: pointer; line-height: 1.6; }
+.report-location-assist summary span { font-weight: 400; }
+.report-location-assist p { color: var(--fy-muted); font-size: 13px; line-height: 1.6; }
+.report-location-assist .fy-btn { padding: 10px 14px; min-height: 42px; height: auto; font-size: 12px; white-space: normal; text-align: left; }
+.report-page .before-crop { margin-bottom: 24px; }
+.report-page .before-crop h2 { font-size: 20px; line-height: 1.4; }
+.report-page .before-crop p { color: var(--fy-muted); font-size: 13px; line-height: 1.7; }
+.report-page .before-crop fieldset { margin-top: 16px; }
+.report-page .before-crop legend { font-size: 12px; }
+.report-page .before-crop .rect-inputs label { display: grid; gap: 6px; font-size: 12px; }
+.report-page .before-crop button { min-height: 42px; height: auto; padding: 10px 14px; font-size: 12px; white-space: normal; }
+.report-page .draft-notice { margin: 0 0 20px; padding: 12px 16px; border-radius: 12px; background: #fff0d6; font-size: 13px; line-height: 1.65; }
+
+/* Keep the agent composer on screen when the local-mode banner is present. */
+#root:has(> .agent-page) { min-height: 0; height: 100dvh; display: flex; flex-direction: column; }
+#root > .agent-page { flex: 1; min-height: 0; height: auto; }
+@media (max-width: 900px) {
+  .account-dashboard .dashboard-nav a { flex-wrap: wrap; }
+  .staff-shell .staff-heading h1 { overflow-wrap: anywhere; }
+  .report-page .report-layout { grid-template-columns: minmax(235px, 30%) minmax(0, 1fr); }
+  .report-page .report-upload { padding: 30px 18px; }
+  .report-page .report-details { padding: 34px 24px 48px; }
+}
+@media (max-width: 760px) {
+  .report-page .report-layout { grid-template-columns: minmax(0, 1fr); }
+  .report-upload > .report-upload-content { position: static; padding: 0; }
+  .report-page .report-upload { padding: 28px 20px; }
+  .report-page .report-photo-ring { width: 130px; height: 130px; padding: 17px; }
+  .report-page .report-details { padding: 28px 18px 40px; }
+  .report-page .report-details .report-card, .report-page .report-details .report-row { padding: 18px; }
+  .report-page .report-check { gap: 10px; }
+  .account-dashboard .account-toolbar > .account-home-link { flex-basis: 100%; margin-right: 0; }
+  .account-dashboard .account-toolbar > :is(a, button) { font-size: 12px; }
+  .account-dashboard .account-actions > :is(a, button) { white-space: normal; }
+  .account-dashboard .dashboard-nav { grid-template-columns: minmax(0, 1fr); }
+  .account-dashboard .message-compose > div button { max-width: 100%; }
+  .feature-shell { margin: 8px auto 36px; padding: 18px; }
+  .feature-shell .feature-nav { gap: 7px; }
+  .feature-shell .feature-nav a { padding: 9px 11px; font-size: 12px; }
+  .feature-shell .account-card { padding: 18px; }
+  .staff-shell .staff-card { padding: 18px; }
+  .staff-shell .staff-card .account-actions > :is(a, button) { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.account-shell, .staff-shell, .feature-shell, .report-page) * { scroll-behavior: auto; }
+}

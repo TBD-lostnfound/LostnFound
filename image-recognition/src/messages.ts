@@ -6,6 +6,7 @@ import { identity } from "./auth.js";
 import { readState, transaction, type State, type ClaimMessage } from "./state.js";
 
 import { peerId, contactBlocked, enqueueMail, kickMail } from "./community.js";
+import {campusVerified} from "./local-mail.js";
 const PAGE_SIZE = 50;
 const access = (s: State, claimId: string, userId: string) => {
   const claim = s.claims.find(c => c.id === claimId);
@@ -60,7 +61,7 @@ export function registerMessages(accounts: Hono) {
       blockedByMe: Boolean(peer && user.blockedUsers?.includes(peer)),
       contactRestricted: blocked,
       muted: Boolean(user.mutedClaims?.includes(thread.claim.id)),
-      peerVerified: Boolean(peer && s.users.find(u => u.id === peer)?.campusEmail),
+      peerVerified: Boolean(peer && s.users.some(u=>u.id===peer&&campusVerified(u))),
       peerTypingUntil: peer && !blocked ? s.typing[peerKey] ?? 0 : 0,
       peerTyping: Boolean(peer && !blocked && (s.typing[peerKey] ?? 0) > Date.now()),
       peerReadThrough: peer && !blocked ? s.messageReads[peerKey] ?? 0 : 0,

@@ -1,4 +1,7 @@
+import {deletePhotoDraft} from "./photoDraft";
+import {botProof} from "./botProof";
 export type Session = {
+  localTest?:boolean;
   user: { id: string; username: string; staff?: boolean } | null;
   csrf?: string;
 };
@@ -13,6 +16,7 @@ export async function refreshSession() {
 export async function api(path: string, options: RequestInit = {}) {
   if (!current.user) await refreshSession();
   const headers = new Headers(options.headers);
+  const proof=await botProof(path,options.method??"GET");if(proof)headers.set("X-FoundYou-Bot-Token",proof);
   if (options.method && options.method !== "GET")
     headers.set("X-CSRF-Token", current.csrf ?? "");
   if (options.body && !(options.body instanceof FormData))
@@ -50,8 +54,9 @@ export function clearDraft(kind: string) {
     localStorage.removeItem(draftKey(kind));
   } catch {}
 }
-export function clearAccountDrafts() {
+export async function clearAccountDrafts() {
   try {
+    await deletePhotoDraft(draftKey("report-photo")).catch(()=>{});
     const prefix = `foundyou:${current.user?.id}:`;
     for (const key of Object.keys(localStorage))
       if (key.startsWith(prefix)) localStorage.removeItem(key);

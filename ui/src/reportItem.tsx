@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
+  ArrowUpRight,
   Camera,
   CircleCheck,
   Clock3,
@@ -13,7 +14,9 @@ import {
   Upload,
 } from "lucide-react";
 import "./reportItem.css";
-import { api, loadDraft, saveDraft, clearDraft } from "./api";
+import {BeforeAnalysisCrop,LocationAssist} from "./BeforeAnalysis";
+import {loadPhotoDraft,savePhotoDraft,deletePhotoDraft} from "./photoDraft";
+import { api, loadDraft, saveDraft, clearDraft, draftKey } from "./api";
 
 // Same campus areas as the agent searches (image-recognition/src/pipeline/areas.ts). Picking one of
 // these, rather than typing free text, lets the item show up when an owner searches by area.
@@ -310,6 +313,7 @@ export default function ReportItem() {
   const [draftNotice, setDraftNotice] = useState(() =>
     Boolean(loadDraft("report")),
   );
+  const [photoReadingAvailable,setPhotoReadingAvailable]=useState<boolean|null>(null);
   const [typeList, setTypeList] = useState<ItemType[]>([]);
   const [catalogError, setCatalogError] = useState("");
   const [whenConfirmed, setWhenConfirmed] = useState(false);
@@ -319,14 +323,15 @@ export default function ReportItem() {
   const loadCatalog = () => {
     setCatalogError("");
     api("/api/items/types")
-      .then((x) =>
+      .then((x) => {
+        setPhotoReadingAvailable(x.photo_reading_available!==false);
         setTypeList(
           x.item_types.map((t: { value: string; label: string }) => ({
             ...t,
             words: typeHints.find((h) => h.value === t.value)?.words ?? [],
           })),
-        ),
-      )
+        );
+      })
       .catch(() =>
         setCatalogError(
           "Item types could not be loaded. Retry before submitting.",
@@ -366,6 +371,10 @@ export default function ReportItem() {
   );
   const [details, setDetails] = useState<string>(restored?.details ?? "");
   const [sharePreview, setSharePreview] = useState(false);
+  const [reportMode,setReportMode]=useState<"collected"|"sighting">(restored?.reportMode??"collected"),[publicListing,setPublicListing]=useState(Boolean(restored?.publicListing)),[serial,setSerial]=useState(restored?.serial??"");
+  const [sourcePhoto,setSourcePhoto]=useState<File|null>(null),[cropPending,setCropPending]=useState(false),[keepPhoto,setKeepPhoto]=useState(false),[photoDraftNotice,setPhotoDraftNotice]=useState(""),[photoHint,setPhotoHint]=useState("");
+  const sourcePhotoRef=useRef(sourcePhoto);sourcePhotoRef.current=sourcePhoto;
+  const convertedTakenAt=useRef<string|null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [message, setMessage] = useState("");
@@ -378,6 +387,7 @@ export default function ReportItem() {
   useEffect(() => {
     if (!submittedId && (area || locationDetail || details || pickup || photo))
       saveDraft("report", {
+        reportMode,publicListing,serial,
         date,
         time,
         area,
@@ -393,6 +403,7 @@ export default function ReportItem() {
       });
     else clearDraft("report");
   }, [
+    reportMode,publicListing,serial,
     date,
     time,
     area,
@@ -407,6 +418,8 @@ export default function ReportItem() {
     submittedId,
   ]);
 
+  useEffect(()=>{let active=true;const sequence=selectionSequence.current;void loadPhotoDraft(draftKey("report-photo")).then(d=>{if(!active||!d||selectionSequence.current!==sequence)return;setKeepPhoto(true);convertedTakenAt.current=d.takenAt;setPhotoHint(d.hint);setSourcePhoto(new File([d.source],d.sourceName,{type:d.source.type}));setCropPending(d.cropPending);restoreSelection.current=restored;pendingDraft.current=null;if(d.photo&&!d.cropPending)setPhoto(new File([d.photo],d.photoName??"restored-item.jpg",{type:d.photo.type}));setPhotoDraftNotice("Your photo and text draft were restored from this device. Confirm the found time; a fresh AI preview may be needed.");}).catch(()=>{});return()=>{active=false;};},[]);
+  useEffect(()=>{if(!keepPhoto||!sourcePhoto||submittedId)return;void savePhotoDraft(draftKey("report-photo"),{source:sourcePhoto,sourceName:sourcePhoto.name,photo:photo??undefined,photoName:photo?.name,cropPending,takenAt:convertedTakenAt.current,hint:photoHint,expires:Date.now()+86400000}).catch(e=>setPhotoDraftNotice(e.message));},[keepPhoto,sourcePhoto,photo,cropPending,photoHint,submittedId]);
   // Bring the confirmation into view once the report is saved.
   useEffect(() => {
     if (submittedId)
@@ -418,6 +431,8 @@ export default function ReportItem() {
 
   // Clears everything so the finder can report another item.
   function resetForm() {
+    void deletePhotoDraft(draftKey("report-photo")).catch(()=>{});
+    setSourcePhoto(null);setCropPending(false);setKeepPhoto(false);setPhotoDraftNotice("");setPhotoHint("");setSerial("");setReportMode("collected");setPublicListing(false);
     pendingDraft.current = null;
     restoreSelection.current = null;
     fileFingerprint.current = "";
@@ -466,7 +481,7 @@ export default function ReportItem() {
 
   // Read the photo as soon as it's chosen, so the finder only checks and corrects the result.
   useEffect(() => {
-    if (!photo) return;
+    if (!photo || photoReadingAvailable===null) return;
     const controller = new AbortController();
     const draft = restoreSelection.current;
     restoreSelection.current = null;
@@ -489,6 +504,15 @@ export default function ReportItem() {
       }
       return false;
     });
+    if (!photoReadingAvailable) {
+      const when=whenFromPhoto(convertedTakenAt.current);if(when&&!draft){setDate(when.date);setTime(when.time);setTimeFromPhoto(true);}
+      setAnalysisFailed(true);
+      setAnalyzing(false);
+      setEditingColors(true);
+      setEditingType(true);
+      setEditingTime(true);
+      return;
+    }
     const form = new FormData();
     form.append("photo", photo);
     api("/api/items/analyze", {
@@ -505,7 +529,7 @@ export default function ReportItem() {
         setSelectedColors(
           draft?.colorsEdited ? draft.selectedColors : data.colors,
         );
-        const when = whenFromPhoto(data.taken_at);
+        const when = whenFromPhoto(data.taken_at??convertedTakenAt.current);
         if (when && !draft) {
           setDate(when.date);
           setTime(when.time);
@@ -524,7 +548,7 @@ export default function ReportItem() {
         if (!controller.signal.aborted) setAnalyzing(false);
       });
     return () => controller.abort();
-  }, [photo, readVersion]);
+  }, [photo, readVersion, photoReadingAvailable]);
 
   const textColors = colorsFromText(colorText);
   const shownColors = [...new Set([...selectedColors, ...textColors])];
@@ -594,6 +618,7 @@ export default function ReportItem() {
         JSON.stringify({
           ...(sendColors ? { colors: shownColors } : {}),
           ...(itemType ? { item_type: itemType.value } : {}),
+          report_mode:reportMode,public_listing:publicListing,serial_number:serial.trim(),
           share_preview: sharePreview,
           color_description: colorText.trim(),
           // A missing time stays unknown rather than becoming an invented noon timestamp.
@@ -610,6 +635,7 @@ export default function ReportItem() {
       });
       if (typeof item?.id !== "string") throw new Error("Submission failed");
       clearDraft("report");
+      await deletePhotoDraft(draftKey("report-photo")).catch(()=>{});
       setSubmittedId(item.id);
     } catch (error) {
       submitLock.current = false;
@@ -917,6 +943,7 @@ export default function ReportItem() {
       </header>
       <main className="report-layout">
         <aside className="report-upload">
+          <div className="report-upload-content">
           <div
             className={`report-photo-ring fy-rise${preview ? " has-photo" : ""}`}
           >
@@ -939,12 +966,12 @@ export default function ReportItem() {
             ref={fileInput}
             className="report-file"
             type="file"
-            accept="image/*"
+            accept="image/*,.heic,.heif"
             aria-label="Upload a photo of the item"
             onChange={async (event) => {
               const file = event.target.files?.[0];
               if (!file) return;
-              if (!file.type.startsWith("image/")) {
+              if (!file.type.startsWith("image/") && !/\.hei[cf]$/i.test(file.name)) {
                 setMessage("Please choose an image file.");
                 event.target.value = "";
                 return;
@@ -956,6 +983,14 @@ export default function ReportItem() {
               const sequence = ++selectionSequence.current;
               setSelecting(true);
               try {
+                convertedTakenAt.current=null;
+                setMessage("Preparing the photo…");const body=new FormData();body.append("photo",file);
+                const prepared=await api("/api/items/prepare",{method:"POST",body,signal:AbortSignal.timeout(30000)});
+                if(sequence!==selectionSequence.current)return;
+                const bytes=Uint8Array.from(atob(prepared.jpeg),c=>c.charCodeAt(0));
+                const usable=new File([bytes],file.name.replace(/\.[^.]+$/,".jpg"),{type:"image/jpeg"});convertedTakenAt.current=prepared.taken_at;
+                setPhotoHint(prepared.location_hint?`Photo metadata suggests ${prepared.location_hint.area}. A photo location may differ from where you found the item; confirm the area below.`:"");
+                if(prepared.location_hint)setArea(prepared.location_hint.area);
                 const hash = await crypto.subtle.digest(
                   "SHA-256",
                   await file.arrayBuffer(),
@@ -973,12 +1008,10 @@ export default function ReportItem() {
                   requestId.current = crypto.randomUUID();
                 fileFingerprint.current = fingerprint;
                 setWhenConfirmed(false);
-                setPhoto(file);
+                setPhoto(null);setAnalysis(null);setAnalyzing(false);setSourcePhoto(usable);setCropPending(true);
                 setMessage("");
-              } catch {
-                setMessage(
-                  "This file could not be read. Please choose it again.",
-                );
+              } catch (error) {
+                if(sequence===selectionSequence.current)setMessage(error instanceof Error ? error.message : "This file could not be read. Export it as JPEG and try again.");
               } finally {
                 if (sequence === selectionSequence.current) setSelecting(false);
               }
@@ -1000,17 +1033,22 @@ export default function ReportItem() {
               and pickup details unlock after claim approval. Avoid including ID numbers or bystanders.
             </span>
           </p>
+          </div>
         </aside>
         <section className="report-details">
           <h1 className="fy-rise">Check the details</h1>
           <p className="report-description fy-rise fy-delay-1">
-            We read your photo. Fix anything we got wrong, then tell us where
-            and when you found it.
+            Choose the object before photo reading, check the result, then confirm where and when you found it.
           </p>
+          {photoDraftNotice&&<p role="status" className="report-status-note">{photoDraftNotice}</p>}
+          <div className="report-draft-option">
+            <label className="report-check"><input type="checkbox" checked={keepPhoto} disabled={Boolean(submittedId)} onChange={e=>{setKeepPhoto(e.target.checked);if(!e.target.checked){void deletePhotoDraft(draftKey("report-photo")).catch(()=>{});setPhotoDraftNotice("Saved photo removed from this device.");}}}/><span><strong>Save this photo draft on this device</strong><small>Recover your unfinished report after a refresh. Available for 24 hours; avoid shared devices.</small></span></label>
+          </div>
+          {sourcePhoto&&cropPending&&<BeforeAnalysisCrop file={sourcePhoto} onCommit={(file,cropped)=>{if(sourcePhotoRef.current!==sourcePhoto)return;requestId.current=crypto.randomUUID();setCropPending(false);setPhoto(file);setWhenConfirmed(false);setPhotoDraftNotice(cropped?"The cropped image will be analyzed and saved.":"");}} onCancel={()=>{setCropPending(false);setSourcePhoto(null);setPhoto(null);void deletePhotoDraft(draftKey("report-photo")).catch(()=>{});}}/>}
+          {photoHint&&<p role="status" className="report-status-note">{photoHint}</p>}
           {draftNotice && (
             <p className="draft-notice">
-              Your unfinished text was restored. Please reselect the photo and
-              confirm the found date.{" "}
+              Your unfinished text was restored. If no saved photo appears, reselect it. Confirm the found date.{" "}
               <button
                 type="button"
                 onClick={() => {
@@ -1139,8 +1177,9 @@ export default function ReportItem() {
                 )}
                 {analysisFailed && !analyzing && (
                   <p className="report-ai-failed">
-                    We couldn’t read this photo. Pick the colors yourself, and
-                    describe the item below.
+                    {photoReadingAvailable === false
+                      ? "Automatic photo reading is not configured. Pick the item type and colors, and describe the item below."
+                      : "We couldn’t read this photo. Pick the colors yourself, and describe the item below."}
                   </p>
                 )}
                 {photo && !analyzing && details.trim() && (
@@ -1249,6 +1288,7 @@ export default function ReportItem() {
                         : "More detail (optional), e.g., 2nd floor"
                     }
                   />
+                  {!submittedId&&<LocationAssist onArea={setArea}/>}
                 </div>
               </div>
 
@@ -1258,6 +1298,7 @@ export default function ReportItem() {
                 </label>
                 <input
                   id="pickup-location"
+                  className="report-text-input"
                   maxLength={200}
                   value={pickup}
                   onChange={(e) => setPickup(e.target.value)}
@@ -1269,8 +1310,18 @@ export default function ReportItem() {
                 </p>
               </div>
             </fieldset>
-            {!submittedId && <div className="report-card"><label><input type="checkbox" checked={sharePreview} onChange={e => setSharePreview(e.target.checked)} /> Share an unedited small photo preview with signed-in searchers</label>
-              <p className="report-hint">Leave this off if the photo contains a name, number, or private detail. After saving, use My reports → Edit search preview to crop or cover details, then share the edited preview. The full photo remains private.</p></div>}
+            {!submittedId&&<div className="report-card report-options">
+              <label className="report-field" htmlFor="report-mode"><span>How did you find it?</span><select id="report-mode" value={reportMode} onChange={e=>{setReportMode(e.target.value as "collected"|"sighting");requestId.current=crypto.randomUUID();}}><option value="collected">I collected the item</option><option value="sighting">I saw it, but did not collect it</option></select></label>
+              {reportMode==='sighting'&&<p className="report-hint">This is a sighting. No claim or pickup is arranged until someone records collection.</p>}
+              <label className="report-field" htmlFor="private-serial"><span>Private serial number <small>(optional)</small></span><input id="private-serial" maxLength={80} value={serial} onChange={e=>setSerial(e.target.value)}/></label>
+              <a className="report-tool-link" href="/community/tools" target="_blank" rel="noopener noreferrer">Open serial scanner & pickup tools <ArrowUpRight size={14} aria-hidden="true"/></a>
+            </div>}
+            {!submittedId&&<div className="report-card report-sharing">
+              <h2 className="report-section-title">Choose what to share</h2>
+              <p className="report-hint">Both options are off by default. Your private identifying details stay protected.</p>
+              <label className="report-check"><input type="checkbox" checked={sharePreview} onChange={e=>setSharePreview(e.target.checked)}/><span><strong>Show a small photo preview to signed-in searchers</strong><small>The photo is screened first. You can crop or cover details in My reports before sharing. The full photo stays private.</small></span></label>
+              <label className="report-check"><input type="checkbox" checked={publicListing} onChange={e=>setPublicListing(e.target.checked)}/><span><strong>Share a summary in the public community feed</strong><small>Only type, colours, campus area and day are public. Photos, private notes and serial numbers are excluded.</small></span></label>
+            </div>}
             {submittedId ? (
               <div ref={successCard} className="report-success" role="status">
                 <CircleCheck
@@ -1281,8 +1332,9 @@ export default function ReportItem() {
                 />
                 <div className="report-success-body">
                   <h2>Thanks, your report is saved!</h2>
+                  <p>Photos are screened for privacy and inappropriate content before appearing in search. Uncertain photos wait for staff review.</p>
                   <p>
-                    The owner can now find this{" "}
+                    After screening approval, the owner can find this{" "}
                     <strong>
                       {itemType
                         ? itemType.value === "other"

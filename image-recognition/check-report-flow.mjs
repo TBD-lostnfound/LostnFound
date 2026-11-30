@@ -15,7 +15,7 @@ const oldFetch = globalThis.fetch;
 const oldBase = process.env.IMAGE_BACKEND_URL;
 const oldToken = process.env.IMAGE_SERVICE_TOKEN;
 const dir = await mkdtemp(join(tmpdir(), "foundyou-upgrade-"));
-Object.assign(config, {
+Object.assign(config, {turnstileSiteKey:"",turnstileSecret:"",stripeKey:"",stripeWebhook:"",oidcIssuer:"",oidcClientId:"",oidcSecret:"",localMode:false,emailMode:"resend",sensitiveRouting:false,safetyEnabled:false,retentionEnabled:false,dailyAICalls:10000,dailyAIDollars:1000,
   resendKey: "", emailFrom: "",
   port: 0,
   dataDir: dir,

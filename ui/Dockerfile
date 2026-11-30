@@ -7,6 +7,7 @@ WORKDIR /app/ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci
 COPY ui/ ./
+COPY shared/ /app/shared/
 RUN npm run build
 
 # Stage 2: serve those files with nginx. Node is not needed at runtime, so the final image is small.

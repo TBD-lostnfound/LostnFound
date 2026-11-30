@@ -60,11 +60,13 @@ createServer(async (req, res) => {
       method: "POST",
       headers: {
         Authorization: `Bearer ${serviceToken}`,
+        "X-FoundYou-Bot-Token":String(req.headers["x-foundyou-bot-token"]??""),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ userId: session.user.id }),
       signal: AbortSignal.timeout(10000),
     });
+    if(limit.status===403){const failure=await limit.json().catch(()=>null);if(failure?.code==="bot_required")return send(403,{error:"Complete the security check and retry."});}
     if (limit.status === 429)
       return send(429, { error: "Search limit reached. Please try later." });
     if (!limit.ok) {
@@ -91,4 +93,4 @@ createServer(async (req, res) => {
       error: "The agent is unavailable. Your message can be retried.",
     });
   }
-}).listen(PORT, () => console.log(`FoundYou agent on port ${PORT}`));
+}).listen(PORT, process.env.SERVER_HOST??"0.0.0.0", () => console.log(`FoundYou agent on port ${PORT}`));

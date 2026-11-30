@@ -2,7 +2,9 @@ import { createHash, createHmac, timingSafeEqual, randomUUID } from "node:crypto
 import { config } from "./config.js";
 import { transaction, type State, type Claim, type MailJob } from "./state.js";
 
-export const mailConfigured = () => Boolean(config.resendKey && config.emailFrom && config.serviceToken.length >= 32);
+import {localDelivery,captureMail} from "./local-mail.js";
+import {operationsAlert} from "./operations.js";
+export const mailConfigured = () => Boolean((localDelivery() || (config.emailMode === "resend" && config.resendKey && config.emailFrom)) && config.serviceToken.length >= 32);
 export function secretHash(scope: string, value: string) {
   if (config.serviceToken.length < 32) throw new Error("Service token configuration is required.");
   return createHmac("sha256", config.serviceToken).update(`${scope}\0${value}`).digest("hex");
@@ -44,6 +46,7 @@ export function enqueueMail(s: State, userId: string | undefined, claim: Claim, 
 }
 export async function sendMail(payload: { from: string; to: string[]; subject: string; text: string }, id: string) {
   if (!mailConfigured()) throw new Error("Email delivery is not configured.");
+  if(localDelivery()){await captureMail(payload,id);return;}
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${config.resendKey}`, "Content-Type": "application/json", "Idempotency-Key": id },
     body: JSON.stringify(payload), signal: AbortSignal.timeout(5000),
@@ -64,13 +67,16 @@ export async function processMail() {
       const job = await transaction(s => {
         for (const j of s.mailJobs.filter(j => !j.done && j.retryAt <= now && (j.leaseUntil ?? 0) <= now)) {
           const user = s.users.find(u => u.id === j.userId), claim = s.claims.find(c => c.id === j.claimId);
-          if (!user?.campusEmail || !user.preferences?.[j.kind] || user.mutedClaims?.includes(j.claimId) || !claim || contactBlocked(s, claim) ||
-            now - j.created >= 23 * 3600000 || j.attempts >= 10 ||
-            (j.sequence !== undefined && (s.messageReads[`${j.claimId}:${j.userId}`] ?? 0) >= j.sequence)) { j.done = true; delete j.payload; continue; }
-          j.payload ??= { from: config.emailFrom, to: [user.campusEmail], subject: "A new update in FoundYou",
-            text: `You have a ${j.kind === "messages" ? "new message" : "claim or pickup update"} in FoundYou. Sign in to review it:\n${config.publicOrigin}/account/messages\n\nManage email notifications in Account settings.` };
-          // A changed address must not receive retries for the previous recipient.
-          if (j.payload.to[0] !== user.campusEmail) { j.done = true; delete j.payload; continue; }
+          const badUser=!user?.campusEmail||!user.preferences?.[j.kind]||(!localDelivery()&&user.verificationMethod==="local_test");
+          const badClaim=["messages","claims"].includes(j.kind)&&(!claim||user?.mutedClaims?.includes(j.claimId)||contactBlocked(s,claim));
+          const match=j.kind==="matches"?s.alerts.find(a=>a.id===j.alertId&&a.userId===j.userId&&!a.read):undefined;
+          const badMatch=j.kind==="matches"&&(!match||!s.searches.some(q=>q.id===j.searchId&&q.userId===j.userId&&q.alerts)||!s.items.some(i=>i.id===j.itemId&&i.system.status==="available"&&!i.deletion_pending&&(!config.safetyEnabled||i.photo_safety?.status==="approved")));
+          if (badUser||badClaim||badMatch||(j.kind==="operations"&&!config.staffIds.includes(j.userId))||
+            now-j.created>=23*3600000||j.attempts>=10||(j.sequence!==undefined&&(s.messageReads[`${j.claimId}:${j.userId}`]??0)>=j.sequence)) {j.done=true;delete j.payload;continue;}
+          const message=j.kind==="messages"?"new message":j.kind==="matches"?"possible match for a saved search":j.kind==="operations"?"staff operations alert":"claim or pickup update";
+          j.payload ??= {from:config.emailFrom||"FoundYou local test",to:[user!.campusEmail!],subject:"A new update in FoundYou",
+            text:`You have a ${message} in FoundYou. Sign in to review it:\n${config.publicOrigin}/${j.kind==="operations"?"staff/operations":j.kind==="matches"?"account/reports/searches":"account/messages"}\n\nManage notifications in Account settings.`};
+          if(j.payload.to[0]!==user!.campusEmail){j.done=true;delete j.payload;continue;}
           j.lease = lease; j.leaseUntil = now + 30000; j.attempts++;
           return { ...j };
         }
@@ -83,6 +89,7 @@ export async function processMail() {
         const j = s.mailJobs.find(j => j.id === job.id && j.lease === lease);
         if (!j) return;
         if (accepted) j.done = true;
+        else operationsAlert(s,"email_retry","Email delivery failed and is queued for retry. Check the sending domain, provider key and provider delivery logs.");
         j.leaseUntil = 0; j.retryAt = Date.now() + Math.min(3600000, 30000 * 2 ** j.attempts);
       });
     }

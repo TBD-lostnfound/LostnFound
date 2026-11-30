@@ -1,3 +1,4 @@
+import {reserveAgentAI,finishAgentAI} from "./ai-meter.js";
 import type { Msg } from "./mock.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { cleanSearchArgs, search_items, get_item } from "./tools.js";
@@ -24,7 +25,9 @@ async function factsFromModel(history: Msg[]): Promise<Facts> {
     throw new Error("OPENROUTER_API_KEY is not configured.");
   const model = process.env.OPENROUTER_MODEL;
   if (!model) throw new Error("OPENROUTER_MODEL is not configured.");
-  const response = await fetch(
+  const ticket=await reserveAgentAI();
+  let response:Response;
+  try { response = await fetch(
     "https://openrouter.ai/api/v1/chat/completions",
     {
       method: "POST",
@@ -53,14 +56,19 @@ async function factsFromModel(history: Msg[]): Promise<Facts> {
         provider: { require_parameters: true },
         reasoning: { effort: "low" },
         max_tokens: 1500,
+        usage:{include:true},
       }),
     },
   );
-  if (!response.ok)
+  }catch(error){await finishAgentAI(ticket,null,true);throw error;}
+  if (!response.ok) {
+    await finishAgentAI(ticket,null,true);
     throw new Error(
       `Lost-item extraction service returned HTTP ${response.status}`,
     );
+  }
   const data = await response.json();
+  await finishAgentAI(ticket,typeof data.usage?.cost==="number"?data.usage.cost:null);
   try {
     const facts = validateFacts(
       JSON.parse(data.choices?.[0]?.message?.content),

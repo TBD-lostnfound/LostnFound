@@ -82,10 +82,14 @@ export function rank<
     area: string | null;
     found_at: string;
     system: { status: string };
+    finder_report?:{report_mode?:string};
+    deletion_pending?: boolean;
+    photo_safety?: {status:string};
   },
 >(items: T[], args: Criteria) {
   const after = args.lost_after ? Date.parse(args.lost_after) : NaN;
-  const day = Number.isNaN(after)
+  const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(args.lost_after??"");
+  const day = dateOnly ? args.lost_after! : Number.isNaN(after)
     ? ""
     : new Date(after).toLocaleDateString("en-CA", {
         timeZone: "America/New_York",
@@ -93,13 +97,13 @@ export function rank<
   return items
     .filter(
       (x) =>
-        x.system.status === "available" &&
+        x.system.status === "available" && x.finder_report?.report_mode!=="sighting" && !x.deletion_pending && (!x.photo_safety || x.photo_safety.status==="approved") &&
         typeForSearch(x.item_type) === typeForSearch(args.item_type ?? "") &&
         (!args.area || x.area === args.area) &&
         (Number.isNaN(after) ||
           (/^\d{4}-\d{2}-\d{2}$/.test(x.found_at)
             ? x.found_at >= day
-            : Date.parse(x.found_at) >= after)),
+            : dateOnly ? new Date(x.found_at).toLocaleDateString("en-CA",{timeZone:"America/New_York"})>=day : Date.parse(x.found_at) >= after)),
     )
     .map((item) => {
       const have = new Set(words(item.caption));

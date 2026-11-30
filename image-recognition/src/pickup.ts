@@ -5,7 +5,7 @@ import { identity } from "./auth.js";
 import { config } from "./config.js";
 import { transaction } from "./state.js";
 import { threadAccess, peerId, contactBlocked, limit, secretHash, equalHash, privateKey, enqueueMail, kickMail } from "./community.js";
-import { audit, atDesk, disputed, releaseCustody } from "./staff-policy.js";
+import { creditReturn, audit, atDesk, disputed, releaseCustody } from "./staff-policy.js";
 const codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function seal(code: string, claimId: string) {
   const iv = randomBytes(12), cipher = createCipheriv("aes-256-gcm", privateKey(), iv);
@@ -91,6 +91,7 @@ export function registerPickup(accounts: Hono) {
       h.usedAt = now; h.sealed = "";
       t.claim.handoffVerifiedAt = now; t.claim.status = "returned";
       if (t.claim.pickup) { t.claim.pickup.status = "completed"; t.claim.pickup.revision++; }
+      creditReturn(s,t.item);
       t.item.system.status = "resolved"; releaseCustody(t.item, now);
       audit(s, auth.user.id, "handoff.verified", "Approved claimant handoff code verified.", { itemId: t.item.id, claimId: t.claim.id });
       t.item.revision = (t.item.revision ?? 1) + 1;

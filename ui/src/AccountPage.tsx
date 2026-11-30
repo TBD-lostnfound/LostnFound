@@ -89,8 +89,10 @@ export default function AccountPage({ section, initialView }: {
   };
   return (
     <main className="account-shell account-wide account-dashboard">
-      <nav className="account-actions">
-        <a href="/">FoundYou home</a>
+      <nav className="account-actions account-toolbar" aria-label="Account navigation">
+        <a href="/community/mine">Lost reports & community sharing</a>
+        <a href="/community/tools">Serial & pickup tools</a>
+        <a className="account-home-link" href="/">FoundYou home</a>
         <a href="/found/report">Report an item</a>
         <a href="/lost/category">Find an item</a>
         <a href="/account/reports/settings">Account settings</a>
@@ -99,7 +101,7 @@ export default function AccountPage({ section, initialView }: {
           onClick={async () => {
             try {
               await api("/api/account/logout", { method: "POST" });
-              clearAccountDrafts();
+              await clearAccountDrafts();
               location.assign("/");
             } catch (e) {
               setError((e as Error).message);
@@ -185,6 +187,8 @@ export default function AccountPage({ section, initialView }: {
               {item.analysis_status ?? "complete"}
             </p>
             <p>{item.caption}</p>
+            {item.photo_safety&&<p>Photo screening: {item.photo_safety.status} · {item.photo_safety.reason}</p>}
+            {item.deletion_pending&&<p>Retention deletion is pending. This report is hidden.</p>}
             {item.custody && !item.custody.releasedAt && <p className="conversation-hint">Held at {item.custody.desk}. Campus staff manage the return at this desk.</p>}
             <p>
               Found: {item.found_at} ·{" "}
@@ -352,7 +356,7 @@ export default function AccountPage({ section, initialView }: {
         <h2>Saved searches</h2>
         <p>
           Save a search from the agent. Alerts appear here when matching reports
-          arrive; no email or push messages are sent.
+          arrive. Optional email for new matches can be enabled in Account settings.
         </p>
         {data?.searches.map((s) => (
           <article className="account-card" key={s.id}>

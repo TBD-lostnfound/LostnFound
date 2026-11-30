@@ -9,3 +9,10 @@ dist/
 
 image-recognition/data/
 *.patch
+.local-credentials.json
+.local-logs/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/**/build/
+mobile/ios/*.xcodeproj/
+mobile/ios/DerivedData/

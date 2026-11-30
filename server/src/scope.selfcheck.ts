@@ -17,9 +17,11 @@ export async function runScopeChecks() {
       "OPENROUTER_API_KEY",
       "OPENROUTER_MODEL",
       "IMAGE_BACKEND_URL",
+      "IMAGE_SERVICE_TOKEN",
       "TODAY_OVERRIDE",
     ].map((k) => [k, process.env[k]]),
   );
+  process.env.IMAGE_SERVICE_TOKEN = ""; // Isolated model-fact fixtures have no metering service.
   process.env.MOCK_MODE = "false";
   process.env.OPENROUTER_API_KEY = "selfcheck-key-never-in-model-messages";
   process.env.OPENROUTER_MODEL = "fake-model";

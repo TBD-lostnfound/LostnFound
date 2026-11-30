@@ -11,7 +11,7 @@ import { readState, transaction } from './src/state.ts';
 import { processMail } from './src/community.ts';
 const original = {...config}, oldFetch = globalThis.fetch;
 const dir = await mkdtemp(join(tmpdir(), 'foundyou-community-'));
-Object.assign(config, {port:0,dataDir:dir,gcsBucket:'',serviceToken:'community-test-token-at-least-32-chars',publicOrigin:'http://localhost:5174',openrouterKey:'',resendKey:'',emailFrom:'',campusDomains:['emory.edu']});
+Object.assign(config, {turnstileSiteKey:"",turnstileSecret:"",stripeKey:"",stripeWebhook:"",oidcIssuer:"",oidcClientId:"",oidcSecret:"",localMode:false,emailMode:"resend",sensitiveRouting:false,safetyEnabled:false,retentionEnabled:false,dailyAICalls:10000,dailyAIDollars:1000,port:0,dataDir:dir,gcsBucket:'',serviceToken:'community-test-token-at-least-32-chars',publicOrigin:'http://localhost:5174',openrouterKey:'',resendKey:'',emailFrom:'',campusDomains:['emory.edu']});
 let server,base,mailFails=false,dropAccepted=false;
 const mail=[],accepted=new Map();
 globalThis.fetch=async(input,init)=>{
@@ -108,7 +108,7 @@ try{
  const dash=await check(request('/api/account/dashboard',{auth:finder}),200);assert.equal(dash.claims[0].handoff,undefined);assert.doesNotMatch(JSON.stringify(dash),new RegExp(`${replacement.code}|${first.code}`));assert.doesNotMatch(await readFile(join(dir,'state-v2.json'),'utf8'),new RegExp(`${replacement.code}|${first.code}`));
  for(const a of [owner,stranger])await check(post(cp+'/handoff/verify',a,{code:replacement.code}),404);
  await check(post(cp+'/handoff/verify',finder,{code:first.code}),400);const handoffs=await Promise.all([post(cp+'/handoff/verify',finder,{code:replacement.code}),post(cp+'/handoff/verify',finder,{code:replacement.code})]);assert.deepEqual(handoffs.map(r=>r.status).sort(),[200,409]);await check(post(cp+'/handoff/verify',finder,{code:replacement.code}),409);
- const returned=(await readState()).claims.find(x=>x.id===c.id);assert.equal(returned.status,'returned');assert(returned.handoffVerifiedAt);assert.equal(returned.pickup.status,'completed');assert.equal((await readState()).items.find(i=>i.id===id).system.status,'resolved');
+ const returned=(await readState()).claims.find(x=>x.id===c.id);assert.equal(returned.status,'returned');assert(returned.handoffVerifiedAt);assert.equal((await readState()).users.find(u=>u.id===finder.user.id).returnPoints,10,'Only one concurrent code verification credits the finder');assert.equal(returned.pickup.status,'completed');assert.equal((await readState()).items.find(i=>i.id===id).system.status,'resolved');
  await check(post(cp+'/messages',owner,{text:'Thank you after pickup',clientId:randomUUID()}),201);
  const item2=await upload(finder),c2=await claim(owner,item2.id),cp2=`/api/account/claims/${c2.id}`;await check(request(cp2,{auth:finder,method:'PATCH',json:{action:'approve'}}),200);
  const code2=await check(post(cp2+'/handoff/code',owner,{rotate:false}),200);

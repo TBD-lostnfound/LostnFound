@@ -1,0 +1,16 @@
+{
+  "name": "foundyou-local-upgrade",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "setup": "node scripts/setup-local.mjs",
+    "dev": "node scripts/dev-local.mjs",
+    "check": "npm --prefix image-recognition run typecheck && npm --prefix image-recognition run selfcheck && npm --prefix server run typecheck && npm --prefix server run selfcheck && npm --prefix ui run selfcheck && npm --prefix ui run build",
+    "monitor": "node scripts/monitor-local.mjs",
+    "maintenance": "node scripts/maintenance-once.mjs",
+    "schedule:plan": "node scripts/schedule-maintenance.mjs"
+  }
+}

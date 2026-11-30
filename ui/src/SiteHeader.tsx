@@ -13,6 +13,8 @@ export default function SiteHeader({ current }: Props) {
         FoundYou
       </a>
       <nav aria-label="Main navigation">
+        <a className="site-nav-link" href="/community">Community & tools</a>
+        <a className="site-nav-link" href="/lost/form">Lost-item form</a>
         <a href="/#how-it-works" className="site-nav-link">
           How it works
         </a>

@@ -30,6 +30,11 @@ import { registerPreview } from "./preview.js";
 import { publicClaim, contactBlocked, enqueueMail, kickMail } from "./community.js";
 import { registerStaff } from "./staff.js";
 import { audit, atDesk, disputed, releaseCustody, personalItem } from "./staff-policy.js";
+import {campusVerified,localDelivery} from "./local-mail.js";
+import {registerOperations} from "./operations-routes.js";
+import {registerCommerce} from "./commerce.js";
+import {registerSSO} from "./sso.js";
+import {registerExtensions} from "./extensions.js";
 const credentials = z.object({
   username: z
     .string()
@@ -83,12 +88,16 @@ accounts.get("/session", async (c) => {
             username: auth.user.username,
             staff: staff(auth.user.id),
           },
-          csrf: auth.session.csrf,
+          csrf: auth.session.csrf, localTest:localDelivery(),
         }
       : { user: null },
   );
 });
 registerStaff(accounts);
+registerOperations(accounts);
+registerExtensions(accounts);
+registerCommerce(accounts);
+registerSSO(accounts);
 registerMessages(accounts);
 registerCommunity(accounts);
 registerPickup(accounts);
@@ -205,7 +214,7 @@ accounts.get("/dashboard", async (c) => {
       s.items.some((i) => i.id === x.itemId && i.owner_id === uid),
   );
   return c.json({
-    user: { id: uid, username: auth.user.username, staff: staff(uid), campusVerified: Boolean(auth.user.campusEmail) },
+    user: { id: uid, username: auth.user.username, staff: staff(uid), campusVerified: campusVerified(auth.user) },
     items: s.items.filter((x) => x.owner_id === uid).map(personalItem),
     claims: visible.map((x) => ({
       ...publicClaim(x),
@@ -252,7 +261,7 @@ accounts.patch("/items/:id", async (c) => {
         x.id === c.req.param("id") &&
         (x.owner_id === auth.user.id || staff(auth.user.id)),
     );
-    if (!item) return { code: 404 as const };
+    if (!item || item.deletion_pending) return { code: 404 as const };
     if ((item.revision ?? 1) !== input.data.revision)
       return { code: 409 as const };
     if (
@@ -271,9 +280,11 @@ accounts.patch("/items/:id", async (c) => {
     if (input.data.status && atDesk(item) && !staff(auth.user.id)) return { code: 409 as const };
     if (input.data.status === "resolved" && (disputed(s, item.id) ||
       s.claims.some(x => x.itemId === item.id && x.userId === auth.user.id && x.status === "approved"))) return { code: 409 as const };
+    if(item.finder_report?.report_mode==="sighting"&&input.data.report?.report_mode==="collected"&&!input.data.report.collected_confirmed)return {code:409 as const};
     if (input.data.report) applyReport(item, input.data.report);
     if (input.data.status) {
       item.system.status = input.data.status;
+      item.system.closed_at=input.data.status==="available"?undefined:new Date().toISOString();
       if (input.data.status !== "available")
         for (const claim of s.claims.filter(
           (x) => x.itemId === item.id && x.status === "pending",
@@ -348,6 +359,7 @@ accounts.post("/claims", async (c) => {
     const item = s.items.find(
       (x) =>
         x.id === claim.itemId &&
+        x.finder_report?.report_mode !== "sighting" && !x.deletion_pending &&
         x.system.status === "available" &&
         x.owner_id &&
         x.owner_id !== auth.user.id,
@@ -495,7 +507,7 @@ accounts.get("/searches/:id/results", async (c) => {
     (x) => x.id === c.req.param("id") && x.userId === auth.user.id,
   );
   return search
-    ? c.json({ items: rank(s.items, search).slice(0, 20).map(publicItem) })
+    ? c.json({ items: rank(s.items.filter(i=>!i.deletion_pending&&(!config.safetyEnabled||i.photo_safety?.status==="approved")), search).slice(0, 20).map(publicItem) })
     : c.json({ error: "Not found." }, 404);
 });
 accounts.delete("/searches/:id", async (c) => {

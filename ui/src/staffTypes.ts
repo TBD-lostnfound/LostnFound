@@ -1,6 +1,6 @@
 export const staffSections = {
   overview: "Overview", safety: "Safety reports", claims: "Claims needing review",
-  items: "Campus-held items", cases: "Cases", returns: "Completed returns",
+  items: "Campus-held items", cases: "Cases", returns: "Completed returns", operations: "Operations & photo review",
 } as const;
 export type StaffSection = keyof typeof staffSections;
 export function staffRoute(path: string): StaffSection | null {

@@ -46,6 +46,10 @@ export type Extraction = z.infer<typeof Extraction>;
 // Finder-entered facts stay separate from the vision model's observations.
 // Category, colors and item_type are optional: when the finder leaves them out, the vision model's values are used.
 export const FinderReport = z.object({
+  collected_confirmed:z.boolean().optional(),
+  report_mode:z.enum(["collected","sighting"]).optional(),
+  public_listing:z.boolean().optional(),
+  serial_number:z.string().trim().max(80).optional(),
   share_preview: z.boolean().optional(),
   pickup_location: z.string().trim().max(200).optional(),
   category: z.enum(["Electronics", "Bag", "Keys", "ID / Card", "Clothing", "Bottle", "Other"]).optional(),
@@ -65,6 +69,9 @@ export type TimeSource = "exif" | "device" | "server" | "finder";
 export type PreviewRect = { x: number; y: number; width: number; height: number };
 export type PreviewEdit = { crop: PreviewRect; blur: PreviewRect[] };
 export interface Item {
+  reward_credited?:boolean;
+  photo_safety?: import("./photo-safety.js").PhotoSafety;
+  deletion_pending?: boolean;
   preview_edit?: PreviewEdit;
   preview_hidden?: boolean;
   custody?: { desk: string; reference: string; note: string; receivedAt: string; receivedBy: string; releasedAt?: string };
@@ -107,6 +114,7 @@ export interface Item {
     brand_evidence: string | null;
     status: "available" | "resolved" | "withdrawn";
     created_at: string;
+    closed_at?: string;
     extraction: { model: string; prompt_version: string; latency_ms: number; cost_usd: number | null };
   };
 }

@@ -13,7 +13,11 @@ import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
 import type { Item, Extraction } from "./schema.js";
+import {emptyExtensions,type Extensions} from "./extensions-types.js";
 export interface User {
+  returnPoints?:number;
+  sso?:{issuer:string;sub:string};
+  supporter?:{subscriptionId:string;active:boolean;checkedAt:string;eventCreated?:number};
   id: string;
   username: string;
   password: string;
@@ -21,8 +25,9 @@ export interface User {
   createdAt: string;
   campusEmail?: string;
   campusVerifiedAt?: string;
+  verificationMethod?: "email" | "local_test";
   emailChallenge?: { id: string; email: string; hash: string; expires: number; attempts: number };
-  preferences?: { messages: boolean; claims: boolean };
+  preferences?: { messages: boolean; claims: boolean; matches?: boolean; operations?: boolean };
   blockedUsers?: string[];
   mutedClaims?: string[];
 }
@@ -51,7 +56,8 @@ export interface Handoff {
   hash: string; sealed: string; expires: number; usedAt?: string;
 }
 export interface MailJob {
-  id: string; userId: string; claimId: string; kind: "messages" | "claims";
+  id: string; userId: string; claimId: string; kind: "messages" | "claims" | "matches" | "operations";
+  searchId?: string; itemId?: string; alertId?: string;
   sequence?: number; created: number; retryAt: number; attempts: number;
   lease?: string; leaseUntil?: number; done?: boolean;
   // Freeze the payload before the first request so provider retries are byte-for-byte identical.
@@ -113,7 +119,16 @@ export interface StaffAudit {
   id: string; actorId: string; action: string; at: string; note: string;
   itemId?: string; claimId?: string; caseId?: string; safetyId?: string;
 }
+export interface DeletionJob {itemId:string;created:number;retryAt:number;attempts:number;lease?:string;leaseUntil?:number}
+export interface LocalMail {id:string;to:string;subject:string;text:string;createdAt:string}
+export interface Operations {
+  days:Record<string,{requests:number;knownCost:number;unknownCost:number;failures:number}>;
+  tickets:{id:string;day:string;kind:string;created:number;done?:boolean}[];
+  alerts:{id:string;kind:string;at:string;message:string;read:boolean}[];
+  lastMaintenance?:string; lastMaintenanceError?:string;
+}
 export interface State {
+  extensions:Extensions;
   version: 2;
   items: Item[];
   users: User[];
@@ -130,9 +145,13 @@ export interface State {
   safetyReports: SafetyReport[];
   staffCases: StaffCase[];
   staffAudit: StaffAudit[];
+  deletions: DeletionJob[];
+  localMail: LocalMail[];
+  operations: Operations;
   limits: Record<string, { count: number; until: number }>;
 }
 const empty = (items: Item[] = []): State => ({
+  extensions:emptyExtensions(),
   version: 2,
   items,
   users: [],
@@ -142,7 +161,7 @@ const empty = (items: Item[] = []): State => ({
   searches: [],
   alerts: [],
   messages: [],
-  messageReads: {}, messageReadTimes: {}, typing: {}, mailJobs: [], safetyReports: [], staffCases: [], staffAudit: [],
+  messageReads: {}, messageReadTimes: {}, typing: {}, mailJobs: [], safetyReports: [], staffCases: [], staffAudit: [], deletions: [], localMail: [], operations: {days:{},tickets:[],alerts:[]},
   limits: {},
 });
 const isMissing = (e: unknown) =>
@@ -155,7 +174,12 @@ const parse = (raw: string): State => {
   if (state.messages === undefined) state.messages = [];
   if (state.messageReads === undefined) state.messageReads = {};
   for (const key of ["messageReadTimes", "typing"]) if (state[key] === undefined) state[key] = {};
-  for (const key of ["mailJobs", "safetyReports", "staffCases", "staffAudit"]) if (state[key] === undefined) state[key] = [];
+  for (const key of ["mailJobs", "safetyReports", "staffCases", "staffAudit", "deletions", "localMail"]) if (state[key] === undefined) state[key] = [];
+  state.extensions ??= emptyExtensions();
+  state.extensions.configRevision??=0;
+  if(!Number.isSafeInteger(state.extensions.configRevision)||state.extensions.configRevision<0||!Object.keys(emptyExtensions()).filter(k=>k!=="configRevision").every(k=>Array.isArray(state.extensions[k])))throw new Error("Invalid extension state.");
+  state.operations ??= {days:{},tickets:[],alerts:[]};
+  if (!state.operations.days || !Array.isArray(state.operations.tickets) || !Array.isArray(state.operations.alerts)) throw new Error("Invalid operations state.");
   if (
     state.version !== 2 ||
     ![
@@ -166,7 +190,7 @@ const parse = (raw: string): State => {
       "claims",
       "searches",
       "alerts",
-      "messages", "mailJobs", "safetyReports", "staffCases", "staffAudit",
+      "messages", "mailJobs", "safetyReports", "staffCases", "staffAudit", "deletions", "localMail",
     ].every((k) => Array.isArray(state[k])) ||
     !state.limits ||
     !state.messageReads || typeof state.messageReads !== "object" ||

@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import {config} from './src/config.ts';
 import {readState,transaction} from './src/state.ts';
 const original={...config},oldFetch=globalThis.fetch,dir=await mkdtemp(join(tmpdir(),'foundyou-staff-'));
-Object.assign(config,{port:0,dataDir:dir,gcsBucket:'',serviceToken:'staff-test-token-at-least-32-characters',publicOrigin:'http://localhost:5174',openrouterKey:'',resendKey:'',emailFrom:'',staffIds:[]});
+Object.assign(config,{turnstileSiteKey:"",turnstileSecret:"",stripeKey:"",stripeWebhook:"",oidcIssuer:"",oidcClientId:"",oidcSecret:"",localMode:false,emailMode:"resend",sensitiveRouting:false,safetyEnabled:false,retentionEnabled:false,dailyAICalls:10000,dailyAIDollars:1000,port:0,dataDir:dir,gcsBucket:'',serviceToken:'staff-test-token-at-least-32-characters',publicOrigin:'http://localhost:5174',openrouterKey:'',resendKey:'',emailFrom:'',staffIds:[]});
 let server,base;
 globalThis.fetch=(input,init)=>{const url=typeof input==='string'?input:input.url;if(base&&url.startsWith(base+'/'))return oldFetch(input,init);throw Error('Unexpected external request in staff selfcheck');};
 const request=(p,{auth,method='GET',json,body,headers={}}={})=>fetch(base+p,{method,headers:{Origin:config.publicOrigin,...(auth?{Cookie:auth.cookie,'X-CSRF-Token':auth.csrf}:{}),...(json?{'Content-Type':'application/json'}:{}),...headers},...(json?{body:JSON.stringify(json)}:body?{body}:{})});

@@ -17,6 +17,8 @@ import {
   type AnalysisRecord,
 } from "../state.js";
 import { rank, typeForSearch } from "../../../shared/matching.js";
+import {queueSensitive} from "../escalation.js";
+import {config} from "../config.js";
 export const label = (type: string) =>
   type.replace(/_or_/g, " or ").replace(/_/g, " ");
 export const publicItem = (x: Item) => ({
@@ -24,31 +26,34 @@ export const publicItem = (x: Item) => ({
   category: x.category,
   item_type: typeForSearch(x.item_type),
   colors: x.colors,
-  brand: x.brand,
+  brand: x.category === "wallets_ids_cards" ? null : x.brand,
   area: x.area ?? "",
   found_at: x.found_at,
-  description: [x.colors.join(" "), x.brand, label(typeForSearch(x.item_type))]
+  description: [x.colors.join(" "), x.category === "wallets_ids_cards" ? null : x.brand, label(typeForSearch(x.item_type))]
     .filter(Boolean)
     .join(" "),
   image_url: "",
 });
 export function notify(s: State) {
   for (const search of s.searches.filter((x) => x.alerts)) {
-    const matches = rank(s.items, { ...search, colors: search.colors });
+    const matches = rank(s.items.filter(i=>!i.deletion_pending&&(!config.safetyEnabled||i.photo_safety?.status==="approved")), { ...search, colors: search.colors });
     for (const item of matches) {
       if (
         item.owner_id === search.userId ||
         s.alerts.some((a) => a.searchId === search.id && a.itemId === item.id)
       )
         continue;
+      const alertId=opaque();
       s.alerts.push({
-        id: opaque(),
+        id: alertId,
         userId: search.userId,
         searchId: search.id,
         itemId: item.id,
         read: false,
         createdAt: new Date().toISOString(),
       });
+      const user=s.users.find(u=>u.id===search.userId);
+      if(user?.campusEmail&&user.preferences?.matches)s.mailJobs.push({id:`match/${alertId}`,userId:user.id,claimId:"",kind:"matches",searchId:search.id,itemId:item.id,alertId,created:Date.now(),retryAt:Date.now(),attempts:0});
     }
   }
   // Bound the inbox without losing deduplication for searches: only retain searches/items within policy below.
@@ -133,6 +138,7 @@ export async function ingestPhoto(
     request_id: requestId,
     request_fingerprint: fingerprint,
     revision: 1,
+    photo_safety:config.safetyEnabled?{status:"pending",regions:[],textRegions:0,reason:"Awaiting automatic privacy and content screening.",checkedAt:""}:undefined,
     image_url: await saveImage(id, jpeg),
     found_at: report.found_at,
     area: null,
@@ -193,6 +199,7 @@ export async function ingestPhoto(
         return duplicate;
       }
       s.items.push(item);
+      queueSensitive(s,item);
       notify(s);
       return item;
     });

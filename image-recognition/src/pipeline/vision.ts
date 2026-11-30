@@ -3,6 +3,7 @@ import { z } from "zod";
 import { config } from "../config.js";
 import { Extraction } from "../schema.js";
 
+import {reserveAI,finishAI} from "../operations.js";
 export const PROMPT_VERSION = "v2";
 
 const SYSTEM_PROMPT = `You catalog ONE found object for a university lost-and-found. Your output is used to match it with descriptions from people who lost things.
@@ -40,6 +41,8 @@ async function callOnce(
 ): Promise<{ raw: string; cost: number | null }> {
   if (!config.openrouterKey)
     throw new Error("OPENROUTER_API_KEY is not set in the repo-root .env");
+  const ticket=await reserveAI("vision");
+  try {
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(45000),
@@ -81,9 +84,8 @@ async function callOnce(
   });
   const body: any = await res.json().catch(() => ({}));
   if (!res.ok)
-    throw new Error(
-      `OpenRouter ${res.status}: ${JSON.stringify(body.error ?? body).slice(0, 500)}`,
-    );
+    throw new Error(`OpenRouter HTTP ${res.status}`);
+  await finishAI(ticket,typeof body.usage?.cost==="number"?body.usage.cost:null,!res.ok).catch(()=>{});
   const raw = body.choices?.[0]?.message?.content;
   if (typeof raw !== "string")
     throw new Error("OpenRouter returned no content");
@@ -91,6 +93,7 @@ async function callOnce(
     raw,
     cost: typeof body.usage?.cost === "number" ? body.usage.cost : null,
   };
+  } catch(error) {await finishAI(ticket,null,true).catch(()=>{});throw error;}
 }
 
 export async function extract(jpeg: Buffer): Promise<VisionResult> {

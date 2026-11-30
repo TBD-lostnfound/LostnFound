@@ -1,3 +1,10 @@
+import {photoAllowed,runMaintenance} from "./maintenance.js";
+import {reportServerError} from "./operations.js";
+import {registerInternalOperations} from "./operations-routes.js";
+import sharp from "sharp";
+import {z} from "zod";
+import {nearestDesks} from "../../shared/desks.js";
+import {scanSerial} from "./serial-scan.js";
 import { renderPreview } from "./preview.js";
 import { processMail } from "./community.js";
 import { serve } from "@hono/node-server";
@@ -19,6 +26,9 @@ import { identity, csrf, internal, opaque, digest, canViewPhoto } from "./auth.j
 import { readState, transaction, takeLimit } from "./state.js";
 import { accounts } from "./account.js";
 import { CAMPUS_AREAS } from "./pipeline/areas.js";
+import {registerPublicExtensions} from "./extensions.js";
+import {registerCommerce} from "./commerce.js";
+import {botCheck,protectedBotPath} from "./bot-check.js";
 const app = new Hono();
 app.use(
   "*",
@@ -32,7 +42,7 @@ app.use("*", async (c, next) => {
   c.header("X-Content-Type-Options", "nosniff");
   if (
     !["GET", "HEAD"].includes(c.req.method) &&
-    !c.req.path.startsWith("/api/internal/")
+    !c.req.path.startsWith("/api/internal/") && c.req.path!=="/api/integrations/stripe"
   ) {
     if (c.req.header("origin") !== new URL(config.publicOrigin).origin)
       return c.json(
@@ -49,10 +59,16 @@ app.onError((e, c) => {
     500,
   );
 });
+app.use("*",async(c,next)=>{await next();if(c.res.status>=500)void reportServerError().catch(()=>{});});
 app.get("/api/health", (c) => c.json({ ok: true }));
+app.get("/api/public/bot-config",c=>c.json({enabled:Boolean(config.turnstileSiteKey||config.turnstileSecret),siteKey:config.turnstileSiteKey}));
+app.use("*",async(c,next)=>{if(c.req.method==="POST"&&protectedBotPath(c.req.path)&&!await botCheck(c))return c.json({error:"Complete the security check and try again."},403);await next();});
 app.route("/api/account", accounts);
+registerCommerce(new Hono(),app);
+registerPublicExtensions(app);
 app.get("/api/items/types", (c) =>
   c.json({
+    photo_reading_available: Boolean(config.openrouterKey && config.openrouterKey!=="your-key-here"),
     item_types: ITEM_TYPES.map((value) => ({
       value,
       label: value.replace(/_or_/g, " or ").replace(/_/g, " "),
@@ -84,11 +100,22 @@ async function photoFrom(c: Context) {
     !(photo instanceof File) ||
     photo.size === 0 ||
     photo.size > 15 * 1024 * 1024 ||
-    !photo.type.startsWith("image/")
+    !(photo.type.startsWith("image/") || /\.hei[cf]$/i.test(photo.name))
   )
     return null;
   return { body, bytes: Buffer.from(await photo.arrayBuffer()) };
 }
+app.post("/api/items/prepare",async c=>{
+ const auth=(await identity(c))!;
+ if(!(await takeLimit(`prepare:${auth.user.id}`,30,3600000)))return c.json({error:"Photo conversion limit reached. Please try later."},429);
+ const photo=await photoFrom(c);if(!photo)return c.json({error:"Choose a non-empty photo under 15 MB."},400);
+ try{let jpeg=await normalizePhoto(photo.bytes);const meta=await readFoundMeta(photo.bytes,{});
+  if(photo.body.crop){const crop=z.object({x:z.number().min(0).max(1),y:z.number().min(0).max(1),width:z.number().min(.01).max(1),height:z.number().min(.01).max(1)}).strict().refine(r=>r.x+r.width<=1.000001&&r.y+r.height<=1.000001).parse(JSON.parse(String(photo.body.crop)));const m=await sharp(jpeg).metadata(),w=m.width!,h=m.height!,left=Math.min(w-1,Math.floor(crop.x*w)),top=Math.min(h-1,Math.floor(crop.y*h));jpeg=await sharp(jpeg).extract({left,top,width:Math.max(1,Math.min(w-left,Math.floor(crop.width*w))),height:Math.max(1,Math.min(h-top,Math.floor(crop.height*h)))}).jpeg({quality:90}).toBuffer();}
+  const desks=(await readState()).extensions.desks,near=meta.lat!==null&&meta.lng!==null?nearestDesks(desks,meta.lat,meta.lng).find(d=>d.metres<=1500):undefined;
+  return c.json({jpeg:jpeg.toString("base64"),taken_at:meta.time_source==="exif"?meta.found_at:null,location_hint:near?{area:near.area,label:near.name,source:"photo"}:null});}
+ catch{return c.json({error:"This photo could not be converted. Export it as JPEG and try again."},400);}
+});
+app.post("/api/items/serial-scan",async c=>{const a=(await identity(c))!;if(!await takeLimit(`serial:${a.user.id}`,10,3600000))return c.json({error:"Scan limit reached."},429);const photo=await photoFrom(c);if(!photo)return c.json({error:"Choose a label photo under 15 MB."},400);try{return c.json({candidates:await scanSerial(await normalizePhoto(photo.bytes)),notice:"Private OCR suggestions only. Confirm every character; this does not prove ownership. Do not scan ID or payment cards."});}catch{return c.json({error:"The label could not be scanned. Enter the serial number manually."},422);}});
 app.post("/api/items/analyze", async (c) => {
   const auth = (await identity(c))!;
   if (!(await takeLimit(`analyze:${auth.user.id}`, 30, 3600000)))
@@ -196,7 +223,7 @@ app.post("/api/items", async (c) => {
 app.get("/api/items", async (c) =>
   c.json(
     (await readState()).items
-      .filter((i) => i.system.status === "available")
+      .filter((i) => i.system.status === "available" && photoAllowed(i))
       .map(publicItem),
   ),
 );
@@ -205,9 +232,9 @@ app.get("/api/items/:id", async (c) => {
   if (!auth) return c.json({ error: "Sign in first." }, 401);
   const state = await readState();
   const item = state.items.find(i => i.id === c.req.param("id"));
-  if (!item) return c.json({ error: "Not found." }, 404);
+  if (!item || item.deletion_pending) return c.json({ error: "Not found." }, 404);
   const allowed = canViewPhoto(auth.user.id, item, state);
-  if (item.system.status !== "available" && !allowed)
+  if ((!photoAllowed(item) || item.system.status !== "available") && !allowed)
     return c.json({ error: "This item is no longer available." }, 404);
   return c.json({
     ...publicItem(item),
@@ -228,11 +255,12 @@ app.get("/api/items/:id/preview", async (c) => {
   const item = state.items.find(i => i.id === c.req.param("id"));
   if (!item || (item.system.status !== "available" && !canViewPhoto(auth.user.id, item, state)))
     return c.json({ error: "This item is no longer available." }, 404);
+  if (!photoAllowed(item) && !canViewPhoto(auth.user.id,item,state)) return c.json({error:"Photo screening or staff review is pending."},403);
   if (item.preview_hidden && !canViewPhoto(auth.user.id, item, state)) return c.json({ error: "The finder has not shared this preview." }, 403);
   const original = await getImage(`${item.id}.jpg`);
   if (!original) return c.json({ error: "Photo not found." }, 404);
   // Fixed small preview, without metadata. Full image bytes keep their own approval gate.
-  const preview = await renderPreview(original, item.preview_edit);
+  const preview = await renderPreview(original, {crop:item.preview_edit?.crop??{x:0,y:0,width:1,height:1},blur:[...(item.preview_edit?.blur??[]),...(item.photo_safety?.regions??[])]});
   return c.body(new Uint8Array(preview), 200, { "Content-Type": "image/jpeg" });
 });
 app.get("/images/:name", async (c) => {
@@ -250,15 +278,17 @@ app.get("/images/:name", async (c) => {
 });
 app.get("/api/internal/items", async (c) =>
   internal(c)
-    ? c.json((await readState()).items)
+    ? c.json((await readState()).items.filter(photoAllowed).map(i=>i.category==="wallets_ids_cards"?{...i,brand:null}:i))
     : c.json({ error: "Not found." }, 404),
 );
+registerInternalOperations(app);
 app.post("/api/internal/notifications/process", async c => {
   if (!internal(c)) return c.json({ error: "Not found." }, 404);
   return c.json({ accepted: await processMail() });
 });
 app.post("/api/internal/chat-limit", async (c) => {
   if (!internal(c)) return c.json({ error: "Not found" }, 404);
+  if(!await botCheck(c))return c.json({error:"Complete the security check.",code:"bot_required"},403);
   const { userId } = await c.req.json();
   if (
     typeof userId !== "string" ||
@@ -273,15 +303,15 @@ app.post("/api/internal/process-analysis", async (c) => {
   if (!internal(c)) return c.json({ error: "Not found." }, 404);
   return c.json({ processed: await processOneAnalysis() });
 });
-export const server = serve({ fetch: app.fetch, port: config.port }, () =>
+export const server = serve({ fetch: app.fetch, port: config.port, hostname:config.host }, () =>
   console.log(`FoundYou image service on port ${config.port}`),
 );
 let working = false;
 const timer = setInterval(async () => {
-  if (working || !config.openrouterKey) return;
+  if (working) return;
   working = true;
   try {
-    await processOneAnalysis();
+    await runMaintenance();
   } catch (e) {
     console.error("Analysis retry failed:", (e as Error).message);
   } finally {

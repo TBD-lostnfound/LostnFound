@@ -63,3 +63,5 @@ Messaging upgrades: [campus email, optional notifications, preview privacy, cont
 
 Personal dashboards and the protected `/staff` operations workspace are documented
 in [staff-workspace.md](docs/staff-workspace.md).
+
+For this separate local-first upgrade build, start with [START_HERE.md](START_HERE.md).
