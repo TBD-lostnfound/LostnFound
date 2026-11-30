@@ -1,82 +1,73 @@
-// MVP storage: one JSON file + an images folder. Keep all persistence behind this module
-// so swapping to SQLite/Postgres later touches nothing else.
-// Laptop: the local data/ folder. Cloud (GCS_BUCKET set): the Cloud Storage bucket, because
-// Cloud Run's own disk is wiped on every restart. Run one instance only: items.json has no locking.
 import { Storage } from "@google-cloud/storage";
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
+import { readState, transaction } from "./state.js";
 import type { Item } from "./schema.js";
-
-const ITEMS_FILE = resolve(config.dataDir, "items.json");
-const IMAGES_DIR = resolve(config.dataDir, "images");
-const ITEMS_OBJECT = "data/items.json";
-const imageObject = (name: string) => `images/${name}`;
-
-const bucket = config.gcsBucket ? new Storage().bucket(config.gcsBucket) : null;
-
-let items: Item[] | null = null;
-let writing = Promise.resolve();
-
-async function load(): Promise<Item[]> {
-  if (items) return items;
-  if (bucket) {
-    const file = bucket.file(ITEMS_OBJECT);
-    const [exists] = await file.exists();
-    items = exists ? JSON.parse((await file.download())[0].toString("utf8")) : [];
-  } else {
-    await mkdir(IMAGES_DIR, { recursive: true });
-    try { items = JSON.parse(await readFile(ITEMS_FILE, "utf8")); } catch { items = []; }
-  }
-  return items!;
-}
-
-async function persist() {
-  const json = JSON.stringify(items, null, 2);
-  if (bucket) {
-    await bucket.file(ITEMS_OBJECT).save(json, { contentType: "application/json" });
-    return;
-  }
-  const tmp = ITEMS_FILE + ".tmp";
-  await writeFile(tmp, json);
-  await rename(tmp, ITEMS_FILE);
-}
-
-export async function nextId(): Promise<string> {
-  const all = await load();
-  const max = all.reduce((m, it) => Math.max(m, Number(it.id.split("_")[1]) || 0), 0);
-  return `item_${String(max + 1).padStart(4, "0")}`;
-}
-
+export const nextId = async () => `item_${randomUUID()}`;
+const validName = (name: string) =>
+  /^item_(?:\d+|[a-f0-9-]{36})\.jpg$/.test(name);
 export async function saveImage(id: string, jpeg: Buffer): Promise<string> {
-  await load();
-  if (bucket) await bucket.file(imageObject(`${id}.jpg`)).save(jpeg, { contentType: "image/jpeg" });
-  else await writeFile(resolve(IMAGES_DIR, `${id}.jpg`), jpeg);
-  return `/images/${id}.jpg`;
+  const name = `${id}.jpg`;
+  if (!validName(name)) throw new Error("Invalid image name");
+  if (config.gcsBucket)
+    await new Storage()
+      .bucket(config.gcsBucket)
+      .file(`images/${name}`)
+      .save(jpeg, {
+        resumable: false,
+        contentType: "image/jpeg",
+        preconditionOpts: { ifGenerationMatch: 0 },
+      });
+  else {
+    await mkdir(resolve(config.dataDir, "images"), { recursive: true });
+    await writeFile(resolve(config.dataDir, "images", name), jpeg, {
+      flag: "wx",
+      mode: 0o600,
+    });
+  }
+  return `/images/${name}`;
 }
-
-/** Photo bytes for a name like "item_0042.jpg", or undefined if there is no such photo. */
+export async function deleteImage(id: string) {
+  const name = `${id}.jpg`;
+  if (!validName(name)) return;
+  if (config.gcsBucket)
+    await new Storage()
+      .bucket(config.gcsBucket)
+      .file(`images/${name}`)
+      .delete({ ignoreNotFound: true });
+  else
+    await unlink(resolve(config.dataDir, "images", name)).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+    });
+}
 export async function getImage(name: string): Promise<Buffer | undefined> {
-  if (!/^item_\d+\.jpg$/.test(name)) return undefined; // also blocks paths like "../.env"
+  if (!validName(name)) return;
   try {
-    if (bucket) return (await bucket.file(imageObject(name)).download())[0];
-    return await readFile(resolve(IMAGES_DIR, name));
-  } catch {
-    return undefined;
+    return config.gcsBucket
+      ? (
+          await new Storage()
+            .bucket(config.gcsBucket)
+            .file(`images/${name}`)
+            .download()
+        )[0]
+      : await readFile(resolve(config.dataDir, "images", name));
+  } catch (e) {
+    if (["ENOENT", 404].includes((e as { code: string | number }).code)) return;
+    throw e;
   }
 }
-
 export async function saveItem(item: Item): Promise<void> {
-  const all = await load();
-  all.push(item);
-  writing = writing.then(persist);
-  await writing;
+  await transaction((s) => {
+    if (s.items.some((x) => x.id === item.id))
+      throw new Error("Duplicate item ID");
+    s.items.push(item);
+  });
 }
-
-export async function listItems(): Promise<Item[]> {
-  return [...(await load())].reverse();
+export async function listItems() {
+  return (await readState()).items.slice().reverse();
 }
-
-export async function getItem(id: string): Promise<Item | undefined> {
-  return (await load()).find((it) => it.id === id);
+export async function getItem(id: string) {
+  return (await readState()).items.find((x) => x.id === id);
 }

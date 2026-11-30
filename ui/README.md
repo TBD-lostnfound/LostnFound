@@ -1,3 +1,7 @@
+> This version adds account sign-in and the `/account` dashboard. Read [the upgrade guide](../docs/upgrade.md)
+> for current access controls, environment variables, migration, alerts, and smoke tests. Older design notes
+> below describe the initial reporting/search UI; private photos now require a finder-approved claim.
+
 # Website UI
 
 This folder contains the FoundYou website UI, built with React, TypeScript, and Vite. Icons come from `lucide-react`.

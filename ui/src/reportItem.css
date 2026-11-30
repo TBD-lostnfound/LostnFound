@@ -153,3 +153,5 @@
 .report-editor-actions .report-ai-edit { margin-top: 0; }
 .report-editor-done { min-height: 38px; padding: 0 18px; border-radius: 12px; font-size: 13px; }
 
+
+.report-form-fields { border: 0; padding: 0; margin: 0; min-width: 0; }

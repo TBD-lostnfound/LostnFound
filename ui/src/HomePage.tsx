@@ -18,13 +18,13 @@ type Step = { icon: LucideIcon; title: string; text: string };
 const lostSteps: Step[] = [
   { icon: LayoutGrid, title: "Pick a category", text: "Bookbag, laptop, keys and more. It narrows the search to the right kind of item." },
   { icon: MessageCircle, title: "Describe it to the agent", text: "Tell the FoundYou Agent the color, any unique details, and where you last had it." },
-  { icon: ShieldCheck, title: "Check matches and verify", text: "Review possible matches, confirm it’s yours, and arrange the return without sharing contact details." },
+  { icon: ShieldCheck, title: "Check matches and verify", text: "Review possible matches, send private identifying details, and collect it after the finder approves your claim." },
 ];
 
 const foundSteps: Step[] = [
   { icon: Camera, title: "Snap a photo", text: "Take a picture of the item or upload one. We help identify what it is." },
-  { icon: MapPin, title: "Add where and when", text: "Pick what it is and its color, then say where and when you found it." },
-  { icon: UserCheck, title: "The owner finds it", text: "When the owner searches, your report shows up as a match. Your photo is only shown to a verified match." },
+  { icon: MapPin, title: "Add where and when", text: "Check the identification and colors, then confirm where and when you found it." },
+  { icon: UserCheck, title: "The owner finds it", text: "When the owner searches, your report shows up as a match. Your photo is only shown to a finder-approved claimant." },
 ];
 
 function StepList({ steps }: { steps: Step[] }) {
@@ -112,7 +112,7 @@ export default function Home() {
 
       <footer className="home-footer">
         <span>FoundYou · Campus lost and found</span>
-        <span>Only shown to a verified match — never posted publicly.</span>
+        <span>Photos unlock after finder approval. Safe summaries require sign-in.</span>
       </footer>
     </main>
   );

@@ -3,6 +3,9 @@
 .claude/hooks/
 .vscode/
 .env
-node_modules/
+**/node_modules
 dist/
 .vite/
+
+image-recognition/data/
+*.patch

@@ -8,6 +8,7 @@ export default defineConfig({
     // Same paths as online (ui/nginx.conf), so fetch("/api/chat") works on laptops too.
     proxy: {
       "/api/chat": "http://localhost:8787",
+      "/api/account": "http://localhost:8790",
       "/api/items": "http://localhost:8790",
       "/images/": "http://localhost:8790",
     },

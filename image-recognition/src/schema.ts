@@ -46,6 +46,7 @@ export type Extraction = z.infer<typeof Extraction>;
 // Finder-entered facts stay separate from the vision model's observations.
 // Category, colors and item_type are optional: when the finder leaves them out, the vision model's values are used.
 export const FinderReport = z.object({
+  pickup_location: z.string().trim().max(200).optional(),
   category: z.enum(["Electronics", "Bag", "Keys", "ID / Card", "Clothing", "Bottle", "Other"]).optional(),
   colors: z.array(z.enum([...COLORS, "multicolor"])).min(1).max(16).optional(),
   // The finder's correction of what the item is; replaces the vision model's item_type.
@@ -62,6 +63,18 @@ export type TimeSource = "exif" | "device" | "server" | "finder";
 
 export interface Item {
   finder_report?: FinderReport;
+  owner_id?: string;
+  request_id?: string;
+  request_fingerprint?: string;
+  revision?: number;
+  pickup_location?: string;
+  analysis_status?: "complete" | "pending" | "failed";
+  analysis_attempts?: number;
+  analysis_retry_at?: number;
+  analysis_lease?: string;
+  analysis_lease_until?: number;
+  original_ai?: Extraction;
+  analysis_meta?: {model: string; latency_ms: number; cost_usd: number | null};
   id: string;
   image_url: string;
   found_at: string; // ISO timestamp, or YYYY-MM-DD when a finder does not know the time.
@@ -86,7 +99,7 @@ export interface Item {
     time_source: TimeSource;
     observations: string;
     brand_evidence: string | null;
-    status: "available" | "resolved";
+    status: "available" | "resolved" | "withdrawn";
     created_at: string;
     extraction: { model: string; prompt_version: string; latency_ms: number; cost_usd: number | null };
   };
