@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import "./agentPage.css";
 import { api, loadDraft, saveDraft, clearDraft, session } from "./api";
+import { useAccountLink } from "./accountLink";
 import { categories } from "./categories";
 
 // Public fields returned by the agent's get_item tool.
@@ -73,6 +74,7 @@ function capitalize(text: string) {
 
 export default function AgentPage() {
   const demo = Boolean((session() as { demo?: boolean }).demo);
+  const account = useAccountLink();
   const categoryId = new URLSearchParams(window.location.search).get(
     "category",
   );
@@ -250,7 +252,7 @@ export default function AgentPage() {
     <div className="agent-page">
       <header className="fy-header agent-header">
         <div className="fy-header-inner">
-          <a href="/account" className="fy-logo">
+          <a href="/" className="fy-logo">
             <span className="fy-logo-icon">
               <Search size={19} strokeWidth={2.4} aria-hidden="true" />
             </span>
@@ -271,8 +273,7 @@ export default function AgentPage() {
 
       <div className="agent-layout">
         <aside className="agent-sidebar" aria-label="Your report so far">
-          <a href="/account/reports">My reports</a>
-          <a href="/account/messages">Messages</a>
+          <a href={account.href}>{account.label}</a>
           <button
             type="button"
             onClick={() => {
@@ -305,7 +306,7 @@ export default function AgentPage() {
                       body: JSON.stringify({ ...searchArgs, alerts }),
                     });
                     setSavedNotice(
-                      "Search saved. Check My reports for matches and alerts.",
+                      "Search saved. Check My items for matches and alerts.",
                     );
                   } catch (e) {
                     setSavedNotice((e as Error).message);

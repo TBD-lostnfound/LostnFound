@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useAccountLink } from "./accountLink";
 import {
   ArrowRight,
   Camera,
@@ -304,6 +305,7 @@ function describeFound(date: string, time: string) {
 }
 
 export default function ReportItem() {
+  const account = useAccountLink();
   const [restored] = useState(() => loadDraft("report"));
   const restoreSelection = useRef<any>(null);
   const pendingDraft = useRef(restored);
@@ -910,8 +912,8 @@ export default function ReportItem() {
             </span>
             FoundYou
           </a>
-          <a className="fy-back-link" href="/account/reports">
-            My reports
+          <a className="fy-back-link" href={account.href}>
+            {account.label}
           </a>
         </div>
       </header>

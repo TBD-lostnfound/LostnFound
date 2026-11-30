@@ -1,9 +1,11 @@
 import { Search } from "lucide-react";
+import { useAccountLink } from "./accountLink";
 
 type Props = { current?: "about" };
 
 // Logo and main navigation shared by the homepage and the About page.
 export default function SiteHeader({ current }: Props) {
+  const account = useAccountLink();
   return (
     <header className="site-header">
       <a href="/" className="fy-logo">
@@ -23,10 +25,9 @@ export default function SiteHeader({ current }: Props) {
         >
           About
         </a>
-        <a className="site-sign-in" href="/account/reports">
-          My reports
+        <a className="site-sign-in" href={account.href}>
+          {account.label}
         </a>
-        <a className="site-nav-link" href="/account/messages">Messages</a>
       </nav>
     </header>
   );
