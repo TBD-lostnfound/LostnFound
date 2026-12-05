@@ -106,6 +106,11 @@ export default function AgentPage() {
     restored?.searchArgs ?? null,
   );
   const [broaden, setBroaden] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // When the agent has replied, put the cursor back in the box (unless they've moved on to something else).
+  useEffect(() => {
+    if (!busy && (document.activeElement === document.body || document.activeElement === inputRef.current)) inputRef.current?.focus();
+  }, [busy]);
   // The carried conversation is now this account's draft (saved just below), so drop the copy.
   useEffect(() => { try { sessionStorage.removeItem(CARRY_KEY); } catch { /* optional */ } }, []);
   useEffect(() => {
@@ -292,9 +297,9 @@ export default function AgentPage() {
                 {account.name ? "Save to My items" : "Sign in and save"}
               </a>
             </> : <p>Describe your item to the assistant first. Then you can save the search and check back for matches.</p>}
-            <p className="agent-save-account">{account.name
+            {(account.name || !searchArgs) && <p className="agent-save-account">{account.name
               ? <>Signed in as <strong>{account.name}</strong> · <a href={account.href}>My items</a></>
-              : <>Have an account? <a href={`/signin?next=${encodeURIComponent(location.pathname + location.search)}`} onClick={() => carryChat({ messages, history, categoryId, searchArgs })}>Sign in</a></>}</p>
+              : <>Have an account? <a href={`/signin?next=${encodeURIComponent(location.pathname + location.search)}`} onClick={() => carryChat({ messages, history, categoryId, searchArgs })}>Sign in</a></>}</p>}
           </section>
           {broaden && (
             <button
@@ -494,7 +499,10 @@ export default function AgentPage() {
               onChange={(event) => setInput(event.target.value)}
               placeholder="Type your answer…"
               autoComplete="off"
-              disabled={busy}
+              ref={inputRef}
+              // Read-only (not disabled) while the agent replies, so the cursor stays in the box.
+              readOnly={busy}
+              aria-busy={busy}
             />
 
             <button

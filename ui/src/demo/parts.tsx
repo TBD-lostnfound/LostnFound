@@ -39,8 +39,8 @@ export function Link({ to, className, children, onClick, ...rest }: { to: string
 }
 
 /* ---------- Page header: logo, optional sections, account menu ---------- */
-export function TopBar({ home, tag, sections = [], current, account }: {
-  home: string; tag?: string;
+export function TopBar({ home, tag, sections = [], current, account, siteHome = false }: {
+  home: string; tag?: string; siteHome?: boolean;
   sections?: { to: string; label: string; key: string }[]; current?: string;
   account: { name: string; detail: string; links: { label: string; to?: string; onClick?: () => void }[] };
 }) {
@@ -51,6 +51,7 @@ export function TopBar({ home, tag, sections = [], current, account }: {
           <span className="fy-logo-icon" aria-hidden="true"><Search size={18} strokeWidth={2.4} /></span>
           FoundYou{tag && <span className="pt-logo-tag">{tag}</span>}
         </Link>
+        {siteHome && <a href="/" className="pt-tab pt-site-home">Home</a>}
         {sections.length > 0 && (
           <nav className="pt-tabs" aria-label="Main">
             {sections.map((s) => <Link key={s.key} to={s.to} className="pt-tab" aria-current={current === s.key ? "page" : undefined}>{s.label}</Link>)}

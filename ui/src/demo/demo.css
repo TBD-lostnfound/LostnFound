@@ -283,3 +283,7 @@ a.pt-row-title { text-underline-offset: 4px; }
 .pt-server-error { margin: 0; }
 .pt-auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pt-auth-back { gap: 6px; cursor: pointer; }
+/* "Home" (the FoundYou homepage) next to the logo on student pages */
+.pt-topbar-inner:has(.pt-site-home) .pt-logo { margin-right: 0; }
+.pt-site-home { margin-right: auto; }
+@media (max-width: 720px) { .pt-site-home { width: auto; flex: 0 0 auto; order: 0; } }

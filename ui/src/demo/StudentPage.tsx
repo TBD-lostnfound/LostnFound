@@ -26,7 +26,7 @@ export default function StudentPage({ path }: { path: string }) {
 
   return (
     <div className="pt-app">
-      <TopBar home={BASE} account={{
+      <TopBar home={BASE} siteHome account={{
         name: s.student.name, detail: s.student.email,
         links: [{ label: "Profile", to: `${BASE}/profile` }, { label: "Sign out", onClick: signOut }],
       }} />
