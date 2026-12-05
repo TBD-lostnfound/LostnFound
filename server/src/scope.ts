@@ -10,7 +10,7 @@ export const SAY = {
     "Is there anything that would make yours stand out, like marks, damage, or anything attached?",
   broader:
     "I did not find a match in that area. Would you like me to search all campus areas for the same item?",
-  none: "I don't see anything that fits yet. Items get added as people find them, so it's worth checking back.",
+  none: "I don't see anything that fits yet. Tap Save this search, and lost and found admins will see what you're looking for. If it's handed in, it will show up in My items.",
   one: "This could be a match. Open it, and if it looks like yours, tap This might be mine. The lost and found admin will check it with you.",
   several:
     "These could be matches. Open the one you recognize and tap This might be mine.",

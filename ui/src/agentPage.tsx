@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   Sparkles,
   SendHorizontal,
+  RotateCcw,
 } from "lucide-react";
 import "./agentPage.css";
 import { api, loadDraft, saveDraft, clearDraft } from "./api";
@@ -58,7 +59,17 @@ function itemPhoto(url: string | undefined, id: string) {
   }
 }
 
-// "This might be mine" / "Keep looking" hand the match (if any) and what the person told the assistant to
+// Signing in from the sidebar leaves this page. The conversation is kept for this browser tab and picked up
+// again when they come back signed in (drafts are saved per account, so it wouldn't be found otherwise).
+const CARRY_KEY = "foundyou:carry-chat";
+function carryChat(draft: unknown) {
+  try { sessionStorage.setItem(CARRY_KEY, JSON.stringify(draft)); } catch { /* storage is optional */ }
+}
+function carriedChat() {
+  try { const raw = sessionStorage.getItem(CARRY_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+
+// "This might be mine" / "Save this search" hand the match (if any) and what the person told the assistant to
 // their account, where the lost and found admin checks it with them (see ui/src/demo/ClaimHandoff.tsx).
 function claimLink(itemId: string | null, itemType: string, args: Record<string, unknown> | null) {
   const q = new URLSearchParams({ type: String(args?.item_type ?? itemType) });
@@ -83,7 +94,7 @@ export default function AgentPage() {
   const CategoryIcon = category.icon;
 
   const [restored] = useState(() => {
-    const draft = loadDraft("chat");
+    const draft = loadDraft("chat") ?? carriedChat();
     return draft?.categoryId === categoryId ? draft : null;
   });
   const [messages, setMessages] = useState<Message[]>(restored?.messages ?? []);
@@ -92,9 +103,11 @@ export default function AgentPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [searchArgs, setSearchArgs] = useState<Record<string, unknown> | null>(
-    null,
+    restored?.searchArgs ?? null,
   );
   const [broaden, setBroaden] = useState(false);
+  // The carried conversation is now this account's draft (saved just below), so drop the copy.
+  useEffect(() => { try { sessionStorage.removeItem(CARRY_KEY); } catch { /* optional */ } }, []);
   useEffect(() => {
     if (messages.length || history.length)
       saveDraft("chat", { messages, history, categoryId, searchArgs });
@@ -270,31 +283,23 @@ export default function AgentPage() {
 
       <div className="agent-layout">
         <aside className="agent-sidebar" aria-label="Your report so far">
-          {account.name
-            ? <p className="agent-signed-in">Signed in as <strong>{account.name}</strong>. Anything you save goes to <a href={account.href}>My items</a>.</p>
-            : <a href={account.href}>{account.label}</a>}
-          <button
-            type="button"
-            onClick={() => {
-              clearDraft("chat");
-              setMessages([]);
-              setHistory([]);
-              setSearchArgs(null);
-              setBroaden(false);
-              setReportSummary({ color: null, location: null });
-            }}
-          >
-            Clear this search and draft
-          </button>
-          {searchArgs && (
-            <div className="save-search">
-              <p>No match yet, or none of these?</p>
-              <a href={claimLink(null, String(searchArgs.item_type ?? "other"), searchArgs)}>{account.name ? "Save to My items and keep looking" : "Keep looking"}</a>
-            </div>
-          )}
+          {/* Saving the search: once the assistant has searched, one clear button saves it to My items. */}
+          <section className="agent-save" aria-labelledby="agent-save-title">
+            <h2 id="agent-save-title" className="agent-save-title">Save this search</h2>
+            {searchArgs ? <>
+              <p>Not found yet, or none of these? Save it and every lost and found admin can see what you're looking for. Matches show up in My items.</p>
+              <a className="fy-btn fy-btn-primary agent-save-button" href={claimLink(null, String(searchArgs.item_type ?? "other"), searchArgs)}>
+                {account.name ? "Save to My items" : "Sign in and save"}
+              </a>
+            </> : <p>Describe your item to the assistant first. Then you can save the search and check back for matches.</p>}
+            <p className="agent-save-account">{account.name
+              ? <>Signed in as <strong>{account.name}</strong> · <a href={account.href}>My items</a></>
+              : <>Have an account? <a href={`/signin?next=${encodeURIComponent(location.pathname + location.search)}`} onClick={() => carryChat({ messages, history, categoryId, searchArgs })}>Sign in</a></>}</p>
+          </section>
           {broaden && (
             <button
               type="button"
+              className="agent-broaden"
               disabled={busy}
               onClick={() =>
                 handleSend("Yes, search all campus areas for the same item.")
@@ -364,6 +369,21 @@ export default function AgentPage() {
               ownership.
             </span>
           </p>
+
+          <button
+            type="button"
+            className="agent-start-over"
+            onClick={() => {
+              clearDraft("chat");
+              setMessages([]);
+              setHistory([]);
+              setSearchArgs(null);
+              setBroaden(false);
+              setReportSummary({ color: null, location: null });
+            }}
+          >
+            <RotateCcw size={16} aria-hidden="true" /> Start a new search
+          </button>
         </aside>
 
         <main className="agent-chat">

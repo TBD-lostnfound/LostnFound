@@ -490,5 +490,19 @@
 }
 
 /* Easy-to-tap sidebar links and the "Review matches" button (at least 44px tall). */
-.agent-sidebar > a, .agent-sidebar > button, .agent-see-all-button { min-height: 44px; display: inline-flex; align-items: center; }
-.agent-signed-in { margin: 0; font-size: 14px; line-height: 1.5; color: #45516a; }
+.agent-sidebar > button, .agent-see-all-button { min-height: 44px; display: inline-flex; align-items: center; }
+
+/* "Save this search" card at the top of the sidebar */
+.agent-save { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--fy-line); border-radius: 18px; background: var(--fy-surface); }
+.agent-save-title { margin: 0; color: var(--fy-ink); font-size: 16px; font-weight: 800; }
+.agent-save p { margin: 0; color: #45516a; font-size: 14px; line-height: 1.5; }
+.agent-save-button { width: 100%; min-height: 44px; justify-content: center; text-decoration: none; }
+.agent-save .agent-save-account { padding-top: 10px; border-top: 1px solid var(--fy-line); font-size: 13.5px; }
+.agent-save-account a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fy-ink); font-weight: 700; }
+
+/* "Start a new search" at the bottom of the sidebar */
+.agent-start-over { gap: 8px; align-self: flex-start; padding: 0 14px; border: 1px solid var(--fy-line); border-radius: 12px; background: var(--fy-surface); color: #45516a; font-size: 14px; font-weight: 700; cursor: pointer; }
+.agent-start-over:hover { color: var(--fy-ink); border-color: #c9c2b4; }
+.agent-broaden { justify-content: center; gap: 8px; padding: 0 16px; border: 1px solid var(--fy-ink); border-radius: 12px; background: var(--fy-surface); color: var(--fy-ink); font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.agent-broaden:hover { background: var(--fy-surface-soft); }
+.agent-broaden:disabled { opacity: .6; cursor: default; }

@@ -26,7 +26,7 @@ export default function ClaimHandoff() {
       lostWhen: (q.get("when") || new Date().toISOString()).slice(0, 10), description: q.get("details") ?? "",
     } });
     const desk = deskById(s, item?.deskId);
-    toast(!itemId ? "Saved to My items. It will show up there when an admin has something like it."
+    toast(!itemId ? "Search saved. Matches will show up in My items."
       : item?.stage === "reported" || !desk ? "Saved. We'll tell the admin as soon as it's handed in." : `Saved and sent to the ${adminName(desk)}.`);
     navigate(`/account/items/${id}`);
   };
@@ -39,10 +39,10 @@ export default function ClaimHandoff() {
         <a href="/" className="fy-logo pt-logo" aria-label="FoundYou home"><span className="fy-logo-icon" aria-hidden="true"><Search size={18} strokeWidth={2.4} /></span>FoundYou</a>
       </div></header>
       <main id="pt-main" className="pt-main">
-        <h1 tabIndex={-1}>{itemId ? "This might be yours" : "Keep looking"}</h1>
+        <h1 tabIndex={-1}>{itemId ? "This might be yours" : "Save this search"}</h1>
         {!itemId ? <>
             <p className="pt-lead">We'll save your search to My items. It will show up there when a lost and found admin has something like it.</p>
-            {s.session?.role !== "student" && <InlineSignIn reason="To keep looking" onSignedIn={finish} onCancel={() => history.back()} />}
+            {s.session?.role !== "student" && <InlineSignIn reason="To save this search" onSignedIn={finish} onCancel={() => history.back()} />}
           </>
         : !item ? (looked
           ? <p className="pt-lead">We couldn't find that item. It may have been returned already. <a href="/lost/category">Search again</a></p>

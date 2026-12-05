@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import AdminPage from "./AdminPage";
 import ClaimHandoff from "./ClaimHandoff";
-import { SetNewPassword, SignIn, SignUp, StaffSignIn } from "./AuthScreens";
+import { nextPath, SetNewPassword, SignIn, SignUp, StaffSignIn } from "./AuthScreens";
 import { navigate, usePath } from "./parts";
 import StudentPage from "./StudentPage";
 import { startLiveUpdates, useStore } from "./store";
@@ -21,12 +21,13 @@ export default function Prototype() {
   if (path === "/admin/welcome") redirect = role !== "admin" ? "/signin/staff" : !welcome ? "/admin" : "";
   else if (path.startsWith("/admin")) redirect = role !== "admin" ? "/signin/staff" : welcome ? "/admin/welcome" : "";
   else if (path.startsWith("/account")) redirect = role === "admin" ? "/admin" : role !== "student" ? "/signin" : "";
-  else if (path.startsWith("/signin") || path === "/signup") redirect = role === "student" ? "/account" : role === "admin" ? (welcome ? "/admin/welcome" : "/admin") : "";
+  else if (path.startsWith("/signin") || path === "/signup") redirect = role === "student" ? nextPath() ?? "/account" : role === "admin" ? (welcome ? "/admin/welcome" : "/admin") : "";
   if (waiting) redirect = "";
   useEffect(() => {
     if (!redirect) return;
-    history.replaceState(null, "", redirect); // replace, so Back doesn't bounce into the redirect again
-    navigate(redirect);
+    // Replace, so Back doesn't bounce into the redirect again. Pages outside the account area load normally.
+    if (/^\/(account|admin|signin|signup|claim)/.test(redirect)) { history.replaceState(null, "", redirect); navigate(redirect); }
+    else location.replace(redirect);
   }, [redirect]);
 
   // Keep the page in step with the server (new messages, check-ins, claims) while it's open.

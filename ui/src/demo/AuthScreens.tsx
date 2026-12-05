@@ -29,6 +29,18 @@ function useFocusHeading() {
   return ref;
 }
 
+/** Where to go after signing in, from ?next= (only our own pages, never another site). */
+export function nextPath(): string | null {
+  const next = new URLSearchParams(location.search).get("next") ?? "";
+  return /^\/(lost\/agent|account|claim)(\/|\?|$)/.test(next) ? next : null;
+}
+
+/** Account pages switch without reloading; other pages (like the assistant) load normally. */
+export function goTo(path: string) {
+  if (/^\/(account|admin|signin|signup|claim)/.test(path)) navigate(path);
+  else location.assign(path);
+}
+
 export function emailProblem(email: string) {
   const v = email.trim();
   if (!v) return "Enter your Emory email.";
@@ -90,7 +102,7 @@ export function SignIn() {
     const next = { email: emailProblem(email), password: password ? "" : "Enter your password." };
     setErrors(next);
     if (next.email || next.password) return;
-    void server.run(async () => { await signInStudent(email.trim(), password); navigate("/account"); });
+    void server.run(async () => { await signInStudent(email.trim(), password); goTo(nextPath() ?? "/account"); });
   };
 
   return (
@@ -111,7 +123,7 @@ export function SignIn() {
         <ServerError error={server.error} />
         <button className="fy-btn fy-btn-primary pt-block" type="submit" disabled={server.busy}>{server.busy ? "Signing in…" : "Sign in"}</button>
       </form>
-      <p className="pt-auth-switch">New to FoundYou? <Link to="/signup">Create an account</Link></p>
+      <p className="pt-auth-switch">New to FoundYou? <Link to={`/signup${location.search}`}>Create an account</Link></p>
       <div className="pt-auth-staff">
         <p>Lost and found staff?</p>
         <Link to="/signin/staff" className="fy-btn fy-btn-secondary pt-sm">Staff sign in</Link>
@@ -145,7 +157,7 @@ export function SignUp() {
     void server.run(async () => {
       await registerStudent(name.trim(), email.trim(), password);
       toast("Account created. Welcome to FoundYou!");
-      navigate("/account");
+      goTo(nextPath() ?? "/account");
     });
   };
 
@@ -175,7 +187,7 @@ export function SignUp() {
         <ServerError error={server.error} />
         <button className="fy-btn fy-btn-primary pt-block" type="submit" disabled={server.busy}>{server.busy ? "Creating your account…" : "Create account"}</button>
       </form>
-      <p className="pt-auth-switch">Already have an account? <Link to="/signin">Sign in</Link></p>
+      <p className="pt-auth-switch">Already have an account? <Link to={`/signin${location.search}`}>Sign in</Link></p>
     </AuthShell>
   );
 }
