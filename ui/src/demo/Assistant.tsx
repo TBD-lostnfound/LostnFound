@@ -1,14 +1,15 @@
-// Public "Lost something?" assistant (/demo/lost). Anyone can use it without an account.
+// Public "Lost something?" assistant (/lost/try). Anyone can use it without an account.
 // The chat stays in this browser only. Sign-in is asked for at the moment the person wants
-// something from an admin ("This might be mine" or "Keep looking and email me"), right inside
+// something from an admin ("This might be mine" or "Keep looking"), right inside
 // the chat, and then everything they told the assistant is saved to their account.
 // In the real app this is the FoundYou agent; here a short scripted chat stands in for it.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Mail, Search, Sparkles } from "lucide-react";
 import { ItemPhoto, Link, navigate } from "./parts";
+import { emailProblem, MIN_PASSWORD, PasswordField } from "./AuthScreens";
 import {
-  adminName, AREAS, CATEGORY_LABEL, claimItem, deskById, isEmoryEmail, nameFromEmail, possibleMatches, prettyDate, startSearch,
-  toast, update, useStore, placeName, type Category, type SearchFields,
+  act, adminName, AREAS, CATEGORY_LABEL, deskById, possibleMatches, prettyDate, registerStudent, signInStudent,
+  toast, useStore, placeName, type Category, type SearchFields,
 } from "./store";
 
 type Step = "what" | "where" | "when" | "details" | "results";
@@ -33,15 +34,11 @@ export default function Assistant() {
 
   // Do what the person asked for. Only ever called once they're signed in.
   const finish = (action: NonNullable<Chat["pending"]>) => {
-    let id = "";
-    update((d) => {
-      id = startSearch(d, fields());
-      if (action.kind === "claim") claimItem(d, id, action.itemId);
-    });
+    const id = act({ type: "startSearch", fields: fields(), claimItemId: action.kind === "claim" ? action.itemId : undefined });
     clearChat();
     const item = action.kind === "claim" ? s.items.find((i) => i.id === action.itemId) : undefined;
-    toast(item ? `Saved to your account and sent to the ${adminName(deskById(s, item.deskId))}.` : "Saved to your account. We'll email you if an admin finds something like it.");
-    navigate(`/demo/account/items/${id}`);
+    toast(item ? `Saved to your account and sent to the ${adminName(deskById(s, item.deskId))}.` : "Saved to your account. It will show up under My items if an admin finds something like it.");
+    navigate(`/account/items/${id}`);
   };
   const ask = (action: NonNullable<Chat["pending"]>) => { if (signedIn) finish(action); else setChat({ ...chat, pending: action }); };
 
@@ -58,13 +55,13 @@ export default function Assistant() {
   return (
     <div className="pt-app">
       <header className="pt-topbar"><div className="pt-topbar-inner">
-        <Link to={signedIn ? "/demo/account" : "/demo/lost"} className="fy-logo pt-logo" aria-label="FoundYou home">
+        <Link to={signedIn ? "/account" : "/lost/try"} className="fy-logo pt-logo" aria-label="FoundYou home">
           <span className="fy-logo-icon" aria-hidden="true"><Search size={18} strokeWidth={2.4} /></span>FoundYou
         </Link>
-        {signedIn ? <Link to="/demo/account" className="pt-tab">My items</Link> : <Link to="/demo/signin" className="pt-tab">Sign in</Link>}
+        {signedIn ? <Link to="/account" className="pt-tab">My items</Link> : <Link to="/signin" className="pt-tab">Sign in</Link>}
       </div></header>
       <main id="pt-main" className="pt-main">
-        {signedIn && <Link to="/demo/account" className="pt-back"><ArrowLeft size={16} aria-hidden="true" />My items</Link>}
+        {signedIn && <Link to="/account" className="pt-back"><ArrowLeft size={16} aria-hidden="true" />My items</Link>}
         <h1 tabIndex={-1}>Lost something?</h1>
         <p className="pt-lead">Tell the assistant about it. No account needed to look. {signedIn ? "" : "This chat stays in your browser until you save it."}</p>
         <p className="pt-hint">Prototype: in the real app this is the FoundYou assistant. A short scripted chat stands in for it here.</p>
@@ -111,17 +108,17 @@ export default function Assistant() {
             {matches.length > 0 && <ul className="pt-list">{matches.map((it) => {
               const desk = deskById(s, it.deskId);
               return <li key={it.id} className="pt-row pt-row--static">
-                <ItemPhoto src={it.photoUrl} category={it.category} colors={it.colors} locked={it.sensitive} size="sm" label={it.title} />
+                <ItemPhoto src={it.photoUrl} category={it.category} colors={it.colors} size="sm" label={it.title} />
                 <span className="pt-row-text"><span className="pt-row-title">{it.title}</span>
                   <span className="pt-row-meta">Found at {it.foundArea}, {prettyDate(it.foundAt)} · now at <strong>{placeName(desk)}</strong></span></span>
                 <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => ask({ kind: "claim", itemId: it.id })}>This might be mine<span className="fy-sr-only">: {it.title}</span></button>
               </li>;
             })}</ul>}
             <div className="pt-actions pt-chat-more">
-              <button type="button" className="fy-btn fy-btn-secondary pt-sm" onClick={() => ask({ kind: "save" })}><Mail size={16} aria-hidden="true" />{matches.length ? "None of these: keep looking and email me" : "Keep looking and email me"}</button>
+              <button type="button" className="fy-btn fy-btn-secondary pt-sm" onClick={() => ask({ kind: "save" })}><Mail size={16} aria-hidden="true" />{matches.length ? "None of these: keep looking" : "Keep looking"}</button>
               <button type="button" className="pt-link-btn" onClick={() => { clearChat(); setChatState(blank); }}>Start over</button>
             </div>
-            {!signedIn && chat.pending && <InlineSignIn reason={chat.pending.kind === "claim" ? "To tell the admin it might be yours" : "To keep looking and email you"}
+            {!signedIn && chat.pending && <InlineSignIn reason={chat.pending.kind === "claim" ? "To tell the admin it might be yours" : "To keep looking"}
               onCancel={() => setChat({ ...chat, pending: undefined })} onSignedIn={() => finish(chat.pending!)} />}
           </div>}
         </section>
@@ -130,62 +127,62 @@ export default function Assistant() {
   );
 }
 
-/** Email-code sign-in shown inside the chat, so the person never loses what they typed. */
+/** Sign-in shown inside the chat, so the person never loses what they typed. Email + FoundYou password,
+ *  or create an account in the same panel. */
 export function InlineSignIn({ reason, onSignedIn, onCancel }: { reason: string; onSignedIn: () => void; onCancel: () => void }) {
-  const s = useStore();
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [mode, setMode] = useState<"signin" | "create">("signin");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [serverError, setServerError] = useState("");
   const emailRef = useRef<HTMLInputElement>(null);
-  const codeRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { (step === "email" ? emailRef : codeRef).current?.focus(); }, [step]);
-  const address = email.trim().toLowerCase();
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { (mode === "create" ? nameRef : emailRef).current?.focus(); }, [mode]);
+  const clear = (k: string) => setErrors((x) => ({ ...x, [k]: "" }));
 
-  const sendCode = (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!isEmoryEmail(address)) { setError("FoundYou only works with Emory email addresses. Use the one ending in @emory.edu."); return; }
-    if (s.desks.some((d) => d.email === address)) { setError("That's an admin account. Use your own Emory email here."); return; }
-    setError(""); setStep("code");
+    const next = {
+      name: mode === "create" && !name.trim() ? "Enter your name." : "",
+      email: emailProblem(email),
+      password: !password ? "Enter a password." : mode === "create" && password.length < MIN_PASSWORD ? `Use at least ${MIN_PASSWORD} characters.` : "",
+    };
+    setErrors(next);
+    if (Object.values(next).some(Boolean)) return;
+    setBusy(true); setServerError("");
+    (mode === "create" ? registerStudent(name.trim(), email.trim(), password) : signInStudent(email.trim(), password))
+      .then(onSignedIn, (err: Error) => setServerError(err.message))
+      .finally(() => setBusy(false));
   };
-  const checkCode = (e: FormEvent) => {
-    e.preventDefault();
-    if (!/^\d{6}$/.test(code)) { setError("Enter the 6-digit code from the email."); return; }
-    update((d) => {
-      d.session = { role: "student", email: address };
-      if (d.student.email !== address) d.student = { ...d.student, email: address, name: nameFromEmail(address) };
-    });
-    onSignedIn();
-  };
-
-  if (s.live) return (
-    <section className="pt-inline-signin" aria-labelledby="pt-isi-title">
-      <h2 id="pt-isi-title" className="pt-h3"><Sparkles size={16} aria-hidden="true" /> {reason}, sign in</h2>
-      <p className="pt-hint">In the real app you'd get a code at your Emory email. This demo doesn't send emails, so use the demo student account. We'll save this chat to it.</p>
-      <div className="pt-actions">
-        <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => { update((d) => { d.session = { role: "student", email: d.student.email }; }); onSignedIn(); }}>Continue as the demo student</button>
-        <button type="button" className="pt-link-btn" onClick={onCancel}>Not now</button>
-      </div>
-    </section>
-  );
 
   return (
     <section className="pt-inline-signin" aria-labelledby="pt-isi-title">
-      <h2 id="pt-isi-title" className="pt-h3"><Sparkles size={16} aria-hidden="true" /> {reason}, sign in</h2>
-      <p className="pt-hint">We'll save this chat to your account, so you won't have to type anything again. No password: we email you a code. First time? This creates your account.</p>
-      {step === "email" ? <form className="pt-form" onSubmit={sendCode} noValidate>
+      <h2 id="pt-isi-title" className="pt-h3"><Sparkles size={16} aria-hidden="true" /> {reason}, {mode === "create" ? "create an account" : "sign in"}</h2>
+      <p className="pt-hint">We'll save this chat to your account, so you won't have to type anything again.</p>
+      <form className="pt-form" onSubmit={submit} noValidate>
+        {mode === "create" && <div className="pt-field"><label htmlFor="isi-name">Full name</label>
+          <input ref={nameRef} id="isi-name" autoComplete="name" value={name} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "isi-name-err" : undefined}
+            onChange={(e) => { setName(e.target.value); clear("name"); }} />
+          {errors.name && <p id="isi-name-err" className="pt-error" role="alert">{errors.name}</p>}</div>}
         <div className="pt-field"><label htmlFor="isi-email">Emory email</label>
-          <input ref={emailRef} id="isi-email" type="email" autoComplete="email" placeholder="yourname@emory.edu" value={email} aria-invalid={Boolean(error)} aria-describedby={error ? "isi-err" : undefined}
-            onChange={(e) => { setEmail(e.target.value); setError(""); }} /></div>
-        {error && <p id="isi-err" className="pt-error" role="alert">{error}</p>}
-        <div className="pt-actions"><button type="submit" className="fy-btn fy-btn-primary pt-sm">Email me a code</button><button type="button" className="pt-link-btn" onClick={onCancel}>Not now</button></div>
-      </form> : <form className="pt-form" onSubmit={checkCode} noValidate>
-        <div className="pt-field"><label htmlFor="isi-code">Code sent to {address}</label>
-          <input ref={codeRef} id="isi-code" className="pt-code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} aria-invalid={Boolean(error)} aria-describedby="isi-code-msg"
-            onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(""); }} />
-          {error ? <p id="isi-code-msg" className="pt-error" role="alert">{error}</p> : <p id="isi-code-msg" className="pt-hint">Prototype: any 6 digits work.</p>}</div>
-        <div className="pt-actions"><button type="submit" className="fy-btn fy-btn-primary pt-sm">Sign in and save</button><button type="button" className="pt-link-btn" onClick={() => { setStep("email"); setError(""); }}>Use a different email</button></div>
-      </form>}
+          <input ref={emailRef} id="isi-email" type="email" autoComplete="username" placeholder="yourname@emory.edu" value={email}
+            aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "isi-email-err" : undefined}
+            onChange={(e) => { setEmail(e.target.value); clear("email"); }} />
+          {errors.email && <p id="isi-email-err" className="pt-error" role="alert">{errors.email}</p>}</div>
+        <PasswordField id="isi-password" label={mode === "create" ? "Create a password" : "Password"} value={password}
+          autoComplete={mode === "create" ? "new-password" : "current-password"} onChange={(v) => { setPassword(v); clear("password"); }} error={errors.password}
+          hint={mode === "create" ? <>At least {MIN_PASSWORD} characters. <strong>Don't use your Emory password.</strong></> : "Your FoundYou password, not your Emory password."} />
+        {serverError && <p className="pt-error" role="alert">{serverError}</p>}
+        <div className="pt-actions">
+          <button type="submit" className="fy-btn fy-btn-primary pt-sm" disabled={busy}>{busy ? "Please wait…" : mode === "create" ? "Create account and save" : "Sign in and save"}</button>
+          <button type="button" className="pt-link-btn" onClick={onCancel}>Not now</button>
+        </div>
+      </form>
+      <p className="pt-hint">{mode === "create"
+        ? <>Already have an account? <button type="button" className="pt-link-btn" onClick={() => { setMode("signin"); setErrors({}); }}>Sign in</button></>
+        : <>New to FoundYou? <button type="button" className="pt-link-btn" onClick={() => { setMode("create"); setErrors({}); }}>Create an account</button></>}</p>
     </section>
   );
 }

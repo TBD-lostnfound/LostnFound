@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { demoRole, registerDemo } from "./demo.js";
+import { registerFoundYou } from "./foundyou.js";
 import { z } from "zod";
 import { deleteCookie } from "hono/cookie";
 import { randomUUID } from "node:crypto";
@@ -85,10 +85,8 @@ accounts.get("/session", async (c) => {
             staff: staff(auth.user.id),
           },
           csrf: auth.session.csrf,
-          demo: config.demoMode,
-          demoRole: demoRole(auth.user.id),
         }
-      : { user: null, demo: config.demoMode },
+      : { user: null },
   );
 });
 registerStaff(accounts);
@@ -96,7 +94,7 @@ registerMessages(accounts);
 registerCommunity(accounts);
 registerPickup(accounts);
 registerPreview(accounts);
-registerDemo(accounts); // must come before the real /auth routes so demo mode can switch them off
+registerFoundYou(accounts); // student and location sign-in, and the account pages (see foundyou.ts)
 accounts.post("/auth/register", async (c) => {
   if (!(await takeLimit("register-global", 30, 3600000)))
     return c.json({ error: "Too many registrations. Try later." }, 429);

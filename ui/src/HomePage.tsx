@@ -12,6 +12,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import SiteHeader from "./SiteHeader";
 import "./HomePage.css";
+import { COPYRIGHT } from "./SiteFooter";
 
 type Step = { icon: LucideIcon; title: string; text: string };
 
@@ -111,8 +112,8 @@ export default function Home() {
       </section>
 
       <footer className="home-footer">
-        <span>FoundYou · Campus lost and found</span>
-        <span>Private photos stay hidden until a lost and found admin checks it’s yours.</span>
+        <span>{COPYRIGHT}</span>
+        <span>Items are only handed back to their owner, with an Emory ID.</span>
       </footer>
     </main>
   );

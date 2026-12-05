@@ -2,6 +2,7 @@ import { ArrowRight, Camera, Check, Clock3, Leaf, Lock, MapPin, MessageCircle } 
 import type { LucideIcon } from "lucide-react";
 import SiteHeader from "./SiteHeader";
 import "./AboutPage.css";
+import { COPYRIGHT } from "./SiteFooter";
 
 // Connect this when the team picks a feedback email address or form.
 // const handleSendFeedback = () => {};
@@ -16,12 +17,12 @@ const problems: Card[] = [
 const differences: Card[] = [
   { icon: MessageCircle, title: "An agent instead of a board", text: "Describe your item in your own words. The FoundYou Agent asks a few questions and searches every campus report for you." },
   { icon: Camera, title: "Photo matching for finders", text: "Finders snap a photo and add where they found it. The app identifies the item, so reporting takes a couple of minutes." },
-  { icon: Lock, title: "Private by design", text: "Nothing goes on a public board. Owners only talk to the lost and found admin, never the finder, and private photos stay hidden until the admin checks it’s theirs." },
+  { icon: Lock, title: "Private by design", text: "Nothing goes on a public board. Owners only talk to the lost and found admin, never the finder, and the admin can ask questions before handing anything over." },
 ];
 
 const safeguards = [
   { title: "Nothing is posted publicly.", text: "Only the assistant searches reports, and only signed-in students see possible matches." },
-  { title: "Private details stay private.", text: "Photos showing names or card numbers stay hidden until the admin checks the owner’s answers. Items are only handed back to their owner, with an Emory ID." },
+  { title: "Private details stay private.", text: "Finders’ details are only ever seen by staff. For valuable items the admin asks the owner a question or two, and items are only handed back with an Emory ID." },
   { title: "Owners confirm details only they would know", text: "before a return is arranged." },
 ];
 
@@ -146,8 +147,8 @@ export default function AboutPage() {
       </section>
 
       <footer className="about-footer">
-        <span>FoundYou · Campus lost and found</span>
-        <span>Private photos stay hidden until a lost and found admin checks it’s yours.</span>
+        <span>{COPYRIGHT}</span>
+        <span>Items are only handed back to their owner, with an Emory ID.</span>
       </footer>
     </main>
   );

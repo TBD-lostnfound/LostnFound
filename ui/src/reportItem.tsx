@@ -368,8 +368,6 @@ export default function ReportItem() {
     restored?.locationDetail ?? "",
   );
   const [details, setDetails] = useState<string>(restored?.details ?? "");
-  // Students searching see a small preview unless the finder turns it off (names, numbers, private details).
-  const [sharePreview, setSharePreview] = useState(true);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [message, setMessage] = useState("");
@@ -432,7 +430,6 @@ export default function ReportItem() {
     setDraftNotice(false);
     setWhenConfirmed(false);
     setPickup("");
-    setSharePreview(true);
     setPhoto(null);
     setAnalysis(null);
     setAnalyzing(false);
@@ -598,7 +595,7 @@ export default function ReportItem() {
         JSON.stringify({
           ...(sendColors ? { colors: shownColors } : {}),
           ...(itemType ? { item_type: itemType.value } : {}),
-          share_preview: sharePreview,
+          share_preview: true, // photos are always shown; the admin asks follow-up questions for valuable items
           color_description: colorText.trim(),
           // A missing time stays unknown rather than becoming an invented noon timestamp.
           found_at: time ? new Date(`${date}T${time}`).toISOString() : date,
@@ -999,8 +996,8 @@ export default function ReportItem() {
           <p className="report-privacy">
             <ShieldCheck size={15} aria-hidden="true" />
             <span>
-              Your photo helps the owner recognize it. Photos showing names or card numbers stay hidden
-              until a lost and found admin checks the owner’s answers. Avoid including ID numbers or bystanders.
+              Your photo helps the owner recognize it, and anyone searching can see it. Keep names,
+              card numbers and ID numbers out of the shot, and avoid bystanders.
             </span>
           </p>
         </aside>
@@ -1256,8 +1253,6 @@ export default function ReportItem() {
               </div>
 
             </fieldset>
-            {!submittedId && <div className="report-card"><label><input type="checkbox" checked={sharePreview} onChange={e => setSharePreview(e.target.checked)} /> Show a small photo preview to students searching for it</label>
-              <p className="report-hint">Turn this off if the photo shows a name, card number or other private detail. The lost and found admin can still see it and will check the owner’s answers first.</p></div>}
             {submittedId ? (
               <div ref={successCard} className="report-success" role="status">
                 <CircleCheck

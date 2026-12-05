@@ -11,26 +11,16 @@ export const SAY = {
   broader:
     "I did not find a match in that area. Would you like me to search all campus areas for the same item?",
   none: "I don't see anything that fits yet. Items get added as people find them, so it's worth checking back.",
-  one: "This could be a match. Use Request return to send private identifying details for the finder to review.",
+  one: "This could be a match. Open it, and if it looks like yours, tap This might be mine. The lost and found admin will check it with you.",
   several:
-    "These could be matches. Use Request return for the item you recognize.",
+    "These could be matches. Open the one you recognize and tap This might be mine.",
   redirect:
     "I can only help with lost-item searches and the FoundYou return process.",
   found:
     "This chat is for people looking for a lost item. If you found something, please use the Found something option.",
-  help: "Use My reports for uploaded items and saved searches, and Messages for claims and conversations. Open a possible match to view a small photo preview. Use Request return to send identifying details not visible in the preview. Full-size photos and pickup locations unlock after finder approval.",
+  help: "Open a possible match to see its details and photo. If it looks like yours, tap This might be mine and the lost and found admin will check it with you before you collect it.",
   thanks: "You're welcome.",
 } as const;
-// Demo mode (the image service reports demo: true): students reach the lost and found admin, not the finder.
-export const DEMO_SAY: Partial<Record<keyof typeof SAY, string>> = {
-  one: "This could be a match. Open it, and if it looks like yours, tap This might be mine. The lost and found admin will check it with you.",
-  several: "These could be matches. Open the one you recognize and tap This might be mine.",
-  help: "Open a possible match to see its details and photo preview. If it looks like yours, tap This might be mine and the lost and found admin will check it with you before you collect it.",
-};
-export function demoWording(reply: string) {
-  for (const key of Object.keys(DEMO_SAY) as (keyof typeof SAY)[]) if (reply === SAY[key]) return DEMO_SAY[key]!;
-  return reply;
-}
 const questions = [SAY.what, SAY.where, SAY.when, SAY.narrow, SAY.broader];
 const normalize = (s: string) =>
   s

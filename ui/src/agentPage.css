@@ -488,3 +488,7 @@
     flex-wrap: wrap;
   }
 }
+
+/* Easy-to-tap sidebar links and the "Review matches" button (at least 44px tall). */
+.agent-sidebar > a, .agent-sidebar > button, .agent-see-all-button { min-height: 44px; display: inline-flex; align-items: center; }
+.agent-signed-in { margin: 0; font-size: 14px; line-height: 1.5; color: #45516a; }

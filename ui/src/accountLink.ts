@@ -1,24 +1,19 @@
-// The one account link shown in page headers: "Sign in" when signed out, "My items" when signed in.
-// Demo mode: goes to the demo account (/demo picks sign-in, student or admin). Otherwise: the regular account.
+// The one account link shown in page headers: "Sign in" when signed out, "My items" for students, "Admin home" for admins.
 import { useEffect, useState } from "react";
 
-const DEMO_STATE_KEY = "fy-demo-v1"; // see ui/src/demo/store.ts
-
-function demoSignedIn() {
-  try { return Boolean(JSON.parse(sessionStorage.getItem(DEMO_STATE_KEY) ?? "null")?.session); } catch { return false; }
-}
+type Link = { href: string; label: string; name?: string };
 
 export function useAccountLink() {
-  const [link, setLink] = useState({ href: "/account/reports", label: "Sign in" });
+  // name: the signed-in student's name, so pages like the assistant can greet them.
+  const [link, setLink] = useState<Link>({ href: "/signin", label: "Sign in" });
   useEffect(() => {
     let stop = false;
-    fetch("/api/account/session", { credentials: "same-origin" })
+    fetch("/api/account/fy/state", { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((s: { user?: unknown; demo?: boolean } | null) => {
+      .then((s: { session: { role: string } | null; student: { name: string } | null } | null) => {
         if (stop || !s) return;
-        // In demo mode everyone has a background demo session, so "signed in" means picked a demo account.
-        const signedIn = s.demo ? demoSignedIn() : Boolean(s.user);
-        setLink({ href: s.demo ? "/demo" : "/account/reports", label: signedIn ? "My items" : "Sign in" });
+        if (s.session?.role === "admin") setLink({ href: "/admin", label: "Admin home" });
+        else if (s.session?.role === "student") setLink({ href: "/account", label: "My items", name: s.student?.name });
       })
       .catch(() => {});
     return () => { stop = true; };

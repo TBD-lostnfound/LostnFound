@@ -1,4 +1,4 @@
-.report-page { color: var(--fy-ink); background: var(--fy-bg); min-height: 100vh; display: flex; flex-direction: column; }
+.report-page { color: var(--fy-ink); background: var(--fy-bg); flex: 1 0 auto; display: flex; flex-direction: column; }
 .report-header-inner { max-width: none; }
 .report-layout { flex: 1; display: grid; grid-template-columns: minmax(300px, 32%) 1fr; }
 

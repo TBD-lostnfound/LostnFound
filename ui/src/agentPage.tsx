@@ -66,7 +66,7 @@ function claimLink(itemId: string | null, itemType: string, args: Record<string,
   if (typeof args?.area === "string" && args.area) q.set("area", args.area);
   if (typeof args?.lost_after === "string") q.set("when", args.lost_after);
   if (typeof args?.keywords === "string" && args.keywords) q.set("details", args.keywords);
-  return `/demo/claim?${q}`;
+  return `/claim?${q}`;
 }
 
 function capitalize(text: string) {
@@ -270,7 +270,9 @@ export default function AgentPage() {
 
       <div className="agent-layout">
         <aside className="agent-sidebar" aria-label="Your report so far">
-          <a href={account.href}>{account.label}</a>
+          {account.name
+            ? <p className="agent-signed-in">Signed in as <strong>{account.name}</strong>. Anything you save goes to <a href={account.href}>My items</a>.</p>
+            : <a href={account.href}>{account.label}</a>}
           <button
             type="button"
             onClick={() => {
@@ -287,7 +289,7 @@ export default function AgentPage() {
           {searchArgs && (
             <div className="save-search">
               <p>No match yet, or none of these?</p>
-              <a href={claimLink(null, String(searchArgs.item_type ?? "other"), searchArgs)}>Keep looking and email me</a>
+              <a href={claimLink(null, String(searchArgs.item_type ?? "other"), searchArgs)}>{account.name ? "Save to My items and keep looking" : "Keep looking"}</a>
             </div>
           )}
           {broaden && (
@@ -521,7 +523,6 @@ export default function AgentPage() {
             {photo && !issue && <img className={previewOnly ? "agent-preview-photo" : undefined} src={photo}
               alt={`${previewOnly ? "Small preview of " : ""}${item.item_type.replaceAll("_", " ")}`} loading="lazy"
               onError={() => setDetailIssues(current => ({...current, [item.id]: "The photo could not be loaded. Please try again."}))} />}
-            {!detailLoading && view?.photo_access === "approval_required" && <p className="agent-photo-notice">{previewPhoto ? "Small previews help you recognize an item." : "The finder has not shared a preview."} The full-size photo, private report details, and pickup location unlock after the finder approves your claim.</p>}
             {issue && <p role="alert">{issue}</p>}
             {issue && <button type="button" onClick={() => setDetailRetry(value => value + 1)}>Retry item photo</button>}
             <h3>{capitalize(item.colors.join(" "))} {item.item_type.replaceAll("_", " ")}</h3>

@@ -18,9 +18,7 @@ import { getImage } from "./store.js";
 import { identity, csrf, internal, opaque, digest, canViewPhoto } from "./auth.js";
 import { readState, transaction, takeLimit } from "./state.js";
 import { accounts } from "./account.js";
-import { cleanupDemoItems, enableDemo } from "./demo.js";
 import { CAMPUS_AREAS } from "./pipeline/areas.js";
-enableDemo();
 const app = new Hono();
 app.use(
   "*",
@@ -293,8 +291,4 @@ const timer = setInterval(async () => {
 timer.unref();
 const mailTimer = setInterval(() => { void processMail().catch(() => {}); }, 30000);
 mailTimer.unref();
-// Demo mode: delete old demo reports once at startup, then every hour.
-void cleanupDemoItems().catch((e) => console.error("Demo cleanup failed:", (e as Error).message));
-const demoTimer = setInterval(() => { void cleanupDemoItems().catch((e) => console.error("Demo cleanup failed:", (e as Error).message)); }, 3600000);
-demoTimer.unref();
-server.on("close", () => { clearInterval(timer); clearInterval(mailTimer); clearInterval(demoTimer); });
+server.on("close", () => { clearInterval(timer); clearInterval(mailTimer); });

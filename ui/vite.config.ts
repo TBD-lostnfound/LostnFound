@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5174,
+    // The account rules live in ../shared (also used by the item service).
+    fs: { allow: [".", "../shared"] },
     // Same paths as online (ui/nginx.conf), so fetch("/api/chat") works on laptops too.
     proxy: {
       "/api/chat": "http://localhost:8787",

@@ -1,12 +1,11 @@
-// /demo/claim?item=…: where the assistant's "This might be mine" lands (no item = "Keep looking and email me").
-// It carries what the person told the assistant, asks them to sign in (demo student) if needed,
-// then saves the search to their account and tells the admin, like the demo assistant does.
-import { useEffect, useState } from "react";
+// /claim?item=…: where the assistant's "This might be mine" lands (no item = "Keep looking").
+// It carries what the person told the assistant, asks them to sign in if needed,
+// then saves the search to their account and tells the admin.
+import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { InlineSignIn } from "./Assistant";
-import { categoryOf, syncRealItems } from "./live";
 import { Link, navigate } from "./parts";
-import { adminName, claimItem, deskById, startSearch, toast, update, useStore } from "./store";
+import { act, adminName, categoryOf, deskById, refresh, toast, useStore } from "./store";
 
 export default function ClaimHandoff() {
   const s = useStore();
@@ -15,22 +14,21 @@ export default function ClaimHandoff() {
   const type = q.get("type") ?? "other";
   const item = s.items.find((i) => i.id === itemId);
   const [looked, setLooked] = useState(false);
-  useEffect(() => { void syncRealItems().catch(() => {}).finally(() => setLooked(true)); }, []);
+  useEffect(() => { void refresh().finally(() => setLooked(true)); }, []);
 
+  const done = useRef(false); // signing in also triggers the effect below: save only once
   const finish = () => {
-    let id = "";
-    update((d) => {
-      id = startSearch(d, {
-        title: type.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
-        category: categoryOf(type), lostArea: q.get("area") || "Not sure",
-        lostWhen: (q.get("when") || new Date().toISOString()).slice(0, 10), description: q.get("details") ?? "",
-      });
-      if (itemId) claimItem(d, id, itemId);
-    });
+    if (done.current) return;
+    done.current = true;
+    const id = act({ type: "startSearch", claimItemId: itemId || undefined, fields: {
+      title: type.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
+      category: categoryOf(type), lostArea: q.get("area") || "Not sure",
+      lostWhen: (q.get("when") || new Date().toISOString()).slice(0, 10), description: q.get("details") ?? "",
+    } });
     const desk = deskById(s, item?.deskId);
-    toast(!itemId ? "Saved to My items. We'll email you when an admin has something like it."
+    toast(!itemId ? "Saved to My items. It will show up there when an admin has something like it."
       : item?.stage === "reported" || !desk ? "Saved. We'll tell the admin as soon as it's handed in." : `Saved and sent to the ${adminName(desk)}.`);
-    navigate(`/demo/account/items/${id}`);
+    navigate(`/account/items/${id}`);
   };
   const ready = Boolean(item) || !itemId; // "keep looking" has no item to wait for
   useEffect(() => { if (ready && s.session?.role === "student") finish(); }, [ready, s.session?.role]);
@@ -43,11 +41,11 @@ export default function ClaimHandoff() {
       <main id="pt-main" className="pt-main">
         <h1 tabIndex={-1}>{itemId ? "This might be yours" : "Keep looking"}</h1>
         {!itemId ? <>
-            <p className="pt-lead">We'll save your search and email you when a lost and found admin has something like it.</p>
-            {s.session?.role !== "student" && <InlineSignIn reason="To keep looking and email you" onSignedIn={finish} onCancel={() => history.back()} />}
+            <p className="pt-lead">We'll save your search to My items. It will show up there when a lost and found admin has something like it.</p>
+            {s.session?.role !== "student" && <InlineSignIn reason="To keep looking" onSignedIn={finish} onCancel={() => history.back()} />}
           </>
         : !item ? (looked
-          ? <p className="pt-lead">We couldn't find that item. It may have been returned already. <Link to="/demo/lost">Search again</Link></p>
+          ? <p className="pt-lead">We couldn't find that item. It may have been returned already. <a href="/lost/category">Search again</a></p>
           : <p className="pt-lead" role="status">Loading…</p>)
           : <>
             <p className="pt-lead">The admin will check it with you before you collect it.</p>

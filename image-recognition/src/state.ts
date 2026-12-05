@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
 import type { Item, Extraction } from "./schema.js";
+import type { FyData } from "../../shared/foundyou.js";
 export interface User {
   id: string;
   username: string;
@@ -25,6 +26,11 @@ export interface User {
   preferences?: { messages: boolean; claims: boolean };
   blockedUsers?: string[];
   mutedClaims?: string[];
+  // FoundYou accounts (see foundyou.ts). Older username accounts have no role.
+  role?: "student" | "desk" | "guest";
+  name?: string;
+  email?: string;   // a student's Emory email (also their sign-in)
+  deskId?: string;  // a location's account
 }
 export interface Session {
   hash: string;
@@ -131,6 +137,7 @@ export interface State {
   staffCases: StaffCase[];
   staffAudit: StaffAudit[];
   limits: Record<string, { count: number; until: number }>;
+  fy?: FyData; // student searches, desk check-ins, conversations and returns (see shared/foundyou.ts)
 }
 const empty = (items: Item[] = []): State => ({
   version: 2,

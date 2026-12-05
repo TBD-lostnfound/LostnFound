@@ -1,12 +1,12 @@
-// Small building blocks shared by the prototype screens.
+// Small building blocks shared by the account pages.
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import {
-  Backpack, CupSoda, Headphones, IdCard, KeyRound, Laptop, Lock, Package, Search, Send,
+  Backpack, CupSoda, Headphones, IdCard, KeyRound, Laptop, Package, Search, Send,
   Smartphone, Umbrella, Wallet,
 } from "lucide-react";
-import { initials, now, prettyTime, uid, update, useStore, type Category, type SearchStatus } from "./store";
+import { act, initials, prettyTime, useStore, type Category, type SearchStatus } from "./store";
 
-/* ---------- Navigation inside /demo without full page reloads ---------- */
+/* ---------- Navigation between account pages without full page reloads ---------- */
 const navListeners = new Set<() => void>();
 export function navigate(path: string) {
   if (path !== location.pathname + location.search) history.pushState(null, "", path);
@@ -105,17 +105,16 @@ const TINTS: Record<string, string> = {
   black: "#2b2f3d", white: "#eef0f4", navy: "#25335f", silver: "#c6ccd6", blue: "#3d6fd6", green: "#3f9e6b",
   gray: "#8a93a3", red: "#d6483d", brown: "#8a5a35", pink: "#e88fb4",
 };
-export function ItemPhoto({ category, colors, locked = false, size = "sm", label, src }: { category: Category; colors: string[]; locked?: boolean; size?: "sm" | "lg"; label: string; src?: string }) {
+export function ItemPhoto({ category, colors, size = "sm", label, src }: { category: Category; colors: string[]; size?: "sm" | "lg"; label: string; src?: string }) {
   const Icon = ICONS[category];
   const [broken, setBroken] = useState(false); // e.g. the finder kept the preview private: fall back to the drawing
   const light = ["white", "silver"].includes(colors[0]);
   return (
-    <div className={`pt-photo pt-photo--${size}${locked ? " is-locked" : ""}`} style={{ ["--tint" as string]: TINTS[colors[0]] ?? "#c9b48f" }}
-      role="img" aria-label={locked ? `Photo of ${label} is hidden` : `Photo of ${label}`}>
+    <div className={`pt-photo pt-photo--${size}`} style={{ ["--tint" as string]: TINTS[colors[0]] ?? "#c9b48f" }}
+      role="img" aria-label={`Photo of ${label}`}>
       {src && !broken
         ? <img className="pt-photo-img" src={src} alt="" aria-hidden="true" onError={() => setBroken(true)} />
         : <div className="pt-photo-art" aria-hidden="true"><Icon strokeWidth={1.4} color={light ? "#5a6478" : "#ffffff"} /></div>}
-      {locked && <div className="pt-photo-lock" aria-hidden="true"><Lock size={size === "sm" ? 14 : 20} />{size === "lg" && <span>Photo hidden</span>}</div>}
     </div>
   );
 }
@@ -152,7 +151,7 @@ export function Conversation({ threadId, as, otherName, disabled = false }: { th
   const [text, setText] = useState("");
   const listRef = useRef<HTMLOListElement>(null);
   const unreadKey = as === "student" ? "unreadStudent" : "unreadDesk";
-  useEffect(() => { if (t && t[unreadKey] > 0) update((d) => { const x = d.threads.find((y) => y.id === threadId); if (x) x[unreadKey] = 0; }); }, [threadId, t?.messages.length]);
+  useEffect(() => { if (t && t[unreadKey] > 0) act({ type: "read", threadId }); }, [threadId, t?.messages.length]);
   useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [t?.messages.length]);
   if (!t) return null;
   const mine = (from: string) => (from === "student") === (as === "student");
@@ -162,20 +161,7 @@ export function Conversation({ threadId, as, otherName, disabled = false }: { th
     const body = text.trim();
     if (!body) return;
     setText("");
-    update((d) => {
-      const x = d.threads.find((y) => y.id === threadId)!;
-      x.messages.push({ id: uid("m"), from: as, text: body, at: now() });
-      if (as === "student") { x.unreadDesk += 1; const sx = d.searches.find((y) => y.id === x.searchId)!; if (sx.status === "match") sx.status = "talking"; }
-      else x.unreadStudent += 1;
-    });
-    // Demo only: the desk answers a student's first new message so the thread feels alive.
-    if (as === "student" && !s.autoReplied.includes(threadId)) {
-      window.setTimeout(() => update((d) => {
-        const x = d.threads.find((y) => y.id === threadId); if (!x) return;
-        x.messages.push({ id: uid("m"), from: "desk", text: "Thanks for your message! We'll take a look and reply soon.", at: now() });
-        d.autoReplied.push(threadId);
-      }), 1600);
-    }
+    act({ type: "send", threadId, text: body });
   };
 
   return (
@@ -183,12 +169,9 @@ export function Conversation({ threadId, as, otherName, disabled = false }: { th
       <ol className="pt-messages" ref={listRef} aria-live="polite" aria-label={`Messages with ${otherName}`} tabIndex={0}>
         {t.messages.map((m) => m.from === "system"
           ? <li key={m.id} className="pt-msg-system">{m.text} <time>{prettyTime(m.at)}</time></li>
-          : <li key={m.id} className={`pt-msg${mine(m.from) ? " mine" : ""}${m.kind === "answers" ? " pt-msg-answers" : ""}`}>
+          : <li key={m.id} className={`pt-msg${mine(m.from) ? " mine" : ""}`}>
               <span className="fy-sr-only">{mine(m.from) ? "You" : otherName}: </span>
-              {m.kind === "answers"
-                ? <><strong><Lock size={13} aria-hidden="true" /> Answers to the photo questions</strong>
-                    <dl>{(m.answers ?? []).map((x) => <div key={x.q}><dt>{x.q}</dt><dd>{x.a}</dd></div>)}</dl></>
-                : <p>{m.text}</p>}
+              <p>{m.text}</p>
               <time>{prettyTime(m.at)}</time>
             </li>)}
       </ol>

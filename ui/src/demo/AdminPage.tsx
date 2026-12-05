@@ -4,18 +4,18 @@ import { useState, type FormEvent } from "react";
 import { ArrowLeft, Camera, CheckCircle2, ScanLine } from "lucide-react";
 import { ConfirmButton, Conversation, Empty, ItemPhoto, Link, navigate, StatusChip, TopBar } from "./parts";
 import {
-  AREAS, CATEGORY_LABEL, deskById, ensureThread, itemById, now, PRESET_QUESTIONS, prettyDate,
-  toast, uid, update, useStore, ID_CARD_DESK, clearAnswers, closeOutItem, deleteDate, RETENTION, type Category, type Item, type Search, type State,
+  act, AREAS, CATEGORY_LABEL, deskById, itemById, isEmoryEmail, now, prettyDate, signOut as signOutAccount,
+  toast, useStore, ID_CARD_DESK, deleteDate, RETENTION, type Category, type Item, type Search, type State,
   adminName, placeName,
 } from "./store";
 
-const BASE = "/demo/admin";
+const BASE = "/admin";
 
 export default function AdminPage({ path }: { path: string }) {
   const s = useStore();
   const desk = deskById(s, s.session?.deskId) ?? s.desks[0];
   const sub = path.slice(BASE.length).split("/").filter(Boolean);
-  const signOut = () => { update((d) => { d.session = null; }); navigate("/demo/signin"); toast("You're signed out."); };
+  const signOut = () => { void signOutAccount().then(() => { navigate("/signin/staff"); toast("You're signed out."); }); };
 
   let body, current = "desk";
   if (sub[0] === "items" && sub[1]) body = <ItemPage id={sub[1]} deskId={desk.id} />;
@@ -29,7 +29,7 @@ export default function AdminPage({ path }: { path: string }) {
     <div className="pt-app">
       <TopBar home={BASE} tag="Admin" current={current}
         sections={[{ key: "desk", to: BASE, label: "Home" }, { key: "reports", to: `${BASE}/reports`, label: "Lost reports" }]}
-        account={{ name: desk.name.replace(" desk", ""), detail: desk.email, links: [{ label: "Admin details", to: `${BASE}/details` }, { label: "Sign out", onClick: signOut }] }} />
+        account={{ name: desk.name.replace(" desk", ""), detail: `Username: ${desk.username}`, links: [{ label: "Admin details", to: `${BASE}/details` }, { label: "Sign out", onClick: signOut }] }} />
       <main id="pt-main" className="pt-main">{body}</main>
     </div>
   );
@@ -43,16 +43,12 @@ const similarReports = (s: State, item: Item) => s.searches.filter((x) => x.stat
 const STAGE: Record<Item["stage"], string> = { reported: "Not handed in", held: "Waiting for owner", ready: "Ready for pickup", returned: "Returned" };
 const StageChip = ({ item }: { item: Item }) => <span className={`pt-chip pt-chip--stage-${item.stage}`}>{STAGE[item.stage]}</span>;
 
-function link(searchId: string, itemId: string, deskId: string) {
-  update((d) => {
-    const sx = d.searches.find((x) => x.id === searchId)!;
-    sx.itemId = itemId; sx.status = "match"; sx.verify = "none"; sx.linkedBy = "desk"; sx.notice = undefined;
-    ensureThread(d, sx, deskId);
-  });
+function link(searchId: string, itemId: string) {
+  act({ type: "link", searchId, itemId });
   toast("Linked. The student can now see it's at your location.");
 }
 function notAMatch(searchId: string, itemId: string) {
-  update((d) => { d.searches.find((x) => x.id === searchId)!.notMatch.push(itemId); });
+  act({ type: "notAMatch", searchId, itemId });
   toast("Got it. We won't suggest that again.");
 }
 
@@ -69,10 +65,9 @@ function DeskHome({ deskId }: { deskId: string }) {
   const todo: { key: string; text: string; to: string }[] = [];
   for (const t of s.threads.filter((x) => x.deskId === deskId)) {
     const sx = s.searches.find((x) => x.id === t.searchId);
-    if (!sx?.itemId) continue;
+    if (!sx?.itemId || sx.status === "collected") continue; // finished: nothing left to do
     const it = itemById(s, sx.itemId)!;
-    if (sx.verify === "pending") todo.push({ key: `a-${t.id}`, text: `${it.title}: ${sx.student.name} answered the photo questions`, to: `${BASE}/items/${it.id}` });
-    else if (sx.linkedBy === "student" && t.unreadDesk > 0 && !t.messages.some((m) => m.from === "desk")) todo.push({ key: `c-${t.id}`, text: `${it.title}: ${sx.student.name} thinks it might be theirs`, to: `${BASE}/items/${it.id}` });
+    if (sx.linkedBy === "student" && t.unreadDesk > 0 && !t.messages.some((m) => m.from === "desk")) todo.push({ key: `c-${t.id}`, text: `${it.title}: ${sx.student.name} thinks it might be theirs`, to: `${BASE}/items/${it.id}` });
     else if (t.unreadDesk > 0) todo.push({ key: `m-${t.id}`, text: `${it.title}: new message from ${sx.student.name}`, to: `${BASE}/items/${it.id}` });
   }
   for (const it of items.filter((i) => i.stage === "held" && !ownersOf(s, i.id).length)) {
@@ -95,7 +90,7 @@ function DeskHome({ deskId }: { deskId: string }) {
     </div>
 
     {todo.length > 0 && <section aria-labelledby="pt-todo">
-      <h2 id="pt-todo" className="pt-h2">Needs you <span className="pt-count">{todo.length}</span></h2>
+      <h2 id="pt-todo" className="pt-h2">Needs your attention <span className="pt-count">{todo.length}</span></h2>
       <ul className="pt-list">{todo.map((t) => <li key={t.key}><Link to={t.to} className="pt-row pt-row--todo"><span className="pt-row-text"><span className="pt-row-title">{t.text}</span></span><span className="pt-row-go" aria-hidden="true">Open</span></Link></li>)}</ul>
     </section>}
 
@@ -131,92 +126,21 @@ function ItemPage({ id, deskId }: { id: string; deskId: string }) {
   const active = owners.filter((x) => x.status !== "searching" && x.status !== "collected");
   const readyFor = active.find((x) => x.status === "ready");
   const similar = item.stage === "held" ? similarReports(s, item) : [];
-  const setItem = (fn: (it: Item) => void) => update((d) => { fn(d.items.find((i) => i.id === item.id)!); });
   const first = (x: Search) => x.student.name.split(" ")[0];
 
   const ready = (owner: Search) => {
-    update((d) => {
-      d.items.find((i) => i.id === item.id)!.stage = "ready";
-      const sx = d.searches.find((x) => x.id === owner.id)!; sx.status = "ready";
-      const t = ensureThread(d, sx, deskId);
-      t.messages.push({ id: uid("m"), from: "system", text: "The admin marked this item ready to collect. Only you can collect it: bring your Emory ID.", at: now() });
-      t.unreadStudent += 1;
-    });
+    act({ type: "ready", itemId: item.id, searchId: owner.id });
     toast(`${owner.student.name} has been told it's ready to collect.`);
   };
-  const returned = () => {
-    const desk = deskById(s, deskId);
-    update((d) => {
-      for (const x of d.searches.filter((y) => y.itemId === item.id && y.status !== "searching")) {
-        if (x.status === "ready") { x.status = "collected"; continue; }
-        // Anyone else who thought it was theirs goes back to searching, with a kind note.
-        x.notMatch.push(item.id);
-        Object.assign(x, { itemId: undefined, linkedBy: undefined, status: "searching", verify: "none", notice: `The ${adminName(desk)} checked and returned "${item.title}" to its owner. Your search is still open.` });
-        d.threads = d.threads.filter((t) => t.searchId !== x.id);
-      }
-      closeOutItem(d, item.id);
-    });
-    toast("Marked as returned. The finder's email has been deleted.");
+  const returned = (r: { to: string; by: string; inPerson: boolean }) => {
+    act({ type: "returned", itemId: item.id, record: r });
+    toast(`Marked as returned to ${r.to}.`);
   };
 
   return <>
     <Link to={BASE} className="pt-back"><ArrowLeft size={16} aria-hidden="true" />Home</Link>
     <div className="pt-title-row"><h1 tabIndex={-1}>{item.title}</h1><StageChip item={item} /></div>
     <p className="pt-lead">Code {item.code} · handed in {prettyDate(item.checkedInAt ?? item.foundAt)}</p>
-
-    <section className="pt-panel" aria-labelledby="pt-next">
-      <h2 id="pt-next" className="pt-h3">Next step</h2>
-      {item.category === "id" && deskId !== ID_CARD_DESK && item.stage !== "returned" &&
-        <p className="pt-step pt-step--attention">Emory ID cards go to Emory Police. Use "Move to another location" below when you send it. The student will see the new location and the police contact details.</p>}
-      {item.stage === "held" && !active.length && <p className="pt-step">Link this item to a student's lost report{similar.length ? " below" : ". None look similar yet"}.</p>}
-      {item.stage === "held" && active.length > 1 && <div className="pt-step pt-step--attention"><div>
-        <p><strong>{active.length} people think this is theirs.</strong> Ask each of them to come in with their Emory ID. Compare their details with the item, then decide who it belongs to. The others will be told it went to its owner, and their searches stay open.</p>
-        <div className="pt-actions">{active.map((o) => <button key={o.id} type="button" className="fy-btn fy-btn-secondary pt-sm" disabled={o.verify === "pending"} onClick={() => ready(o)}>It's {first(o)}'s: ready for pickup</button>)}</div>
-      </div></div>}
-      {item.stage === "held" && active.length === 1 && active[0].verify === "pending" && <p className="pt-step">Check {first(active[0])}'s answers to the photo questions below.</p>}
-      {item.stage === "held" && active.length === 1 && active[0].verify !== "pending" && <div className="pt-step"><div>
-        <p>When you're sure it belongs to <strong>{active[0].student.name}</strong>, let them know they can collect it.</p>
-        <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => ready(active[0])}>Mark ready for pickup</button>
-      </div></div>}
-      {item.stage === "ready" && <div className="pt-step"><div>
-        <p>Waiting for {readyFor?.student.name ?? "the owner"} to collect it. Check their Emory ID matches this name. Nobody can collect it for someone else.</p>
-        <ConfirmButton label="Mark returned" question={`Did you hand it to ${readyFor?.student.name ?? "the owner"}?`} confirmLabel="Yes, mark returned" onConfirm={returned} className="fy-btn fy-btn-primary pt-sm" />
-      </div></div>}
-      {item.stage === "returned" && <p className="pt-step pt-step--good"><CheckCircle2 size={18} aria-hidden="true" />
-        <span>Returned to its owner. The finder's email has been deleted. The photo and messages will be deleted {item.returnedAt ? `on ${deleteDate(item.returnedAt)}` : `${RETENTION.afterPickupDays} days after pickup`}.</span></p>}
-    </section>
-
-    {owners.filter((o) => o.status !== "searching").map((o) => {
-      const t = s.threads.find((x) => x.searchId === o.id);
-      return <section className="pt-panel" key={o.id} aria-labelledby={`pt-owner-${o.id}`}>
-        <div className="pt-title-row"><h2 id={`pt-owner-${o.id}`} className="pt-h3">{o.student.name}</h2><StatusChip status={o.status} /></div>
-        <p className="pt-hint">{o.student.email} · lost around {o.lostArea}, {prettyDate(o.lostWhen)}{o.description ? ` · "${o.description}"` : ""}</p>
-        {o.verify === "pending" && <div className="pt-step pt-step--attention"><div>
-          <p><strong>{o.student.name.split(" ")[0]} answered the photo questions.</strong> Their answers are in the messages below. Do they match the item? The answers are deleted once you decide.</p>
-          <div className="pt-actions">
-            <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => verify(o, true)}>Yes, show them the photo</button>
-            <button type="button" className="fy-btn fy-btn-secondary pt-sm" onClick={() => verify(o, false)}>No, not enough</button>
-          </div>
-        </div></div>}
-        {o.linkedBy === "student" && o.status === "talking" && !t?.messages.some((m) => m.from === "desk") &&
-          <p className="pt-step pt-step--attention">{o.student.name.split(" ")[0]} picked this from the assistant's possible matches. Compare their report with the item, then reply or mark it not theirs.</p>}
-        {t && <Conversation threadId={t.id} as="desk" otherName={o.student.name} disabled={o.status === "collected"} />}
-        {o.status !== "collected" && o.status !== "ready" && <ConfirmButton label="Not theirs" question={`Not ${o.student.name.split(" ")[0]}'s? We'll tell them and keep their search open.`} confirmLabel="Not theirs" onConfirm={() => unlink(o)} />}
-      </section>;
-    })}
-
-    {similar.length > 0 && <section className="pt-panel" aria-labelledby="pt-similar">
-      <h2 id="pt-similar" className="pt-h3">Lost reports that may match</h2>
-      <ul className="pt-list">{similar.map((x) => <li key={x.id} className="pt-row pt-row--static">
-        <span className="pt-row-text"><span className="pt-row-title">{x.student.name}: {x.title}</span><span className="pt-row-meta">Lost around {x.lostArea}, {prettyDate(x.lostWhen)}. "{x.description}"</span></span>
-        <span className="pt-actions">
-          <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => link(x.id, item.id, deskId)}>Link</button>
-          <button type="button" className="fy-btn fy-btn-secondary pt-sm" onClick={() => notAMatch(x.id, item.id)}>Not a match</button>
-        </span>
-      </li>)}</ul>
-    </section>}
-
-    {item.stage !== "returned" && <MoveItem item={item} deskId={deskId} />}
 
     <section className="pt-panel" aria-labelledby="pt-about">
       <h2 id="pt-about" className="pt-h3">About the item</h2>
@@ -225,23 +149,124 @@ function ItemPage({ id, deskId }: { id: string; deskId: string }) {
         <dl className="pt-facts">
           <div><dt>Type</dt><dd>{CATEGORY_LABEL[item.category]}{item.colors.length ? `, ${item.colors.join(", ")}` : ""}</dd></div>
           <div><dt>Found</dt><dd>{item.foundArea}{item.foundDetail ? `, ${item.foundDetail}` : ""} · {prettyDate(item.foundAt)}</dd></div>
-          <div><dt>Finder</dt><dd>{item.finderEmail ? "Left an email (kept private)" : "No contact given"}</dd></div>
+          <div><dt>Finder</dt><dd>{item.finderName || item.finderEmail ? <>{[item.finderName, item.finderEmail].filter(Boolean).join(", ")}
+            {item.finderEmail && !isEmoryEmail(item.finderEmail) && " (not from Emory)"} <span className="pt-hint">(staff only)</span></> : "Not given"}</dd></div>
         </dl>
       </div>
-      <PrivacySetting item={item} setItem={setItem} />
-      {item.finderEmail && <AskFinder item={item} />}
     </section>
+
+    <section className="pt-panel" aria-labelledby="pt-next">
+      <h2 id="pt-next" className="pt-h3">Next step</h2>
+      {item.category === "id" && deskId !== ID_CARD_DESK && item.stage !== "returned" &&
+        <p className="pt-step pt-step--attention">Emory ID cards go to Emory Police. Use "Move to another location" under More when you send it. The student will see the new location and the police contact details.</p>}
+      {item.stage === "held" && !active.length && <p className="pt-step">Link this item to a student's lost report{similar.length ? " below" : ". None look similar yet"}.</p>}
+      {item.stage === "held" && active.length > 1 && <div className="pt-step pt-step--attention"><div>
+        <p><strong>{active.length} people think this is theirs.</strong> Ask each of them to come in with their Emory ID. Compare their details with the item, then decide who it belongs to. The others will be told it went to its owner, and their searches stay open.</p>
+        <div className="pt-actions">{active.map((o) => <button key={o.id} type="button" className="fy-btn fy-btn-secondary pt-sm" onClick={() => ready(o)}>It's {first(o)}'s: ready for pickup</button>)}</div>
+      </div></div>}
+      {item.stage === "held" && active.length === 1 && <div className="pt-step"><div>
+        <p>Ask {first(active[0])} anything you need to check in the messages below, like what's inside or a name on it. When you're sure it belongs to <strong>{active[0].student.name}</strong>, let them know they can collect it.</p>
+        <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => ready(active[0])}>Mark ready for pickup</button>
+      </div></div>}
+      {item.stage === "ready" && <div className="pt-step"><div>
+        <p>Waiting for {readyFor?.student.name ?? "the owner"} to collect it. Check their Emory ID matches this name. Nobody can collect it for someone else.</p>
+        <ReturnForm owner={readyFor?.student.name} onReturn={(r) => returned({ ...r, inPerson: false })} />
+      </div></div>}
+      {item.stage === "held" && <details className="pt-details pt-in-person">
+        <summary>Owner came in person?</summary>
+        <p className="pt-hint">Someone at the desk says it's theirs and didn't use FoundYou. Ask them to describe it, check their Emory ID, then record who it went to.{active.length ? " Anyone else who thought it was theirs will be told it went to its owner." : ""}</p>
+        <ReturnForm onReturn={(r) => returned({ ...r, inPerson: true })} />
+      </details>}
+      {item.stage === "returned" && <p className="pt-step pt-step--good"><CheckCircle2 size={18} aria-hidden="true" />
+        <span>Returned to {item.returnedTo ?? "its owner"}{item.returnedAt ? ` on ${prettyDate(item.returnedAt)}` : ""}{item.returnedInPerson ? " (came in person)" : ""}.
+          {item.returnedBy && <> Handed over by {item.returnedBy}.</>} The photo and messages will be deleted {item.returnedAt ? `on ${deleteDate(item.returnedAt)}` : `${RETENTION.afterPickupDays} days after pickup`}.</span></p>}
+    </section>
+
+    {owners.filter((o) => o.status !== "searching").map((o) => {
+      const t = s.threads.find((x) => x.searchId === o.id);
+      return <section className="pt-panel" key={o.id} aria-labelledby={`pt-owner-${o.id}`}>
+        <div className="pt-title-row"><h2 id={`pt-owner-${o.id}`} className="pt-h3">{o.student.name}</h2><StatusChip status={o.status} /></div>
+        <p className="pt-hint">{o.student.email} · lost around {o.lostArea}, {prettyDate(o.lostWhen)}{o.description ? ` · "${o.description}"` : ""}</p>
+        {o.linkedBy === "student" && o.status === "talking" && !t?.messages.some((m) => m.from === "desk") &&
+          <p className="pt-step pt-step--attention">{o.student.name.split(" ")[0]} picked this from the assistant's possible matches. Compare their report with the item, then reply or mark it not theirs.</p>}
+        {t && <Conversation threadId={t.id} as="desk" otherName={o.student.name} disabled={o.status === "collected"} />}
+        {o.status !== "collected" && o.status !== "ready" && <ConfirmButton label="Not theirs" question={`Not ${o.student.name.split(" ")[0]}'s? We'll tell them and keep their search open.`} confirmLabel="Not theirs" onConfirm={() => unlink(o)} />}
+      </section>;
+    })}
+
+    {!active.length && similar.length > 0 && <section className="pt-panel" aria-labelledby="pt-similar">
+      <h2 id="pt-similar" className="pt-h3">Lost reports that may match</h2>
+      <ul className="pt-list">{similar.map((x) => <li key={x.id} className="pt-row pt-row--static">
+        <span className="pt-row-text"><span className="pt-row-title">{x.student.name}: {x.title}</span><span className="pt-row-meta">Lost around {x.lostArea}, {prettyDate(x.lostWhen)}. "{x.description}"</span></span>
+        <span className="pt-actions">
+          <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => link(x.id, item.id)}>Link</button>
+          <button type="button" className="fy-btn fy-btn-secondary pt-sm" onClick={() => notAMatch(x.id, item.id)}>Not a match</button>
+        </span>
+      </li>)}</ul>
+    </section>}
+
+    <details className="pt-details pt-panel pt-more">
+      <summary>More: {[active.length && similar.length ? "other lost reports" : "", item.stage !== "returned" ? "move to another location" : "", item.finderEmail ? "contact the finder" : ""].filter(Boolean).join(", ") || "item details"}</summary>
+      {active.length > 0 && similar.length > 0 && <section className="pt-panel" aria-labelledby="pt-similar">
+      <h2 id="pt-similar" className="pt-h3">Lost reports that may match</h2>
+      <ul className="pt-list">{similar.map((x) => <li key={x.id} className="pt-row pt-row--static">
+        <span className="pt-row-text"><span className="pt-row-title">{x.student.name}: {x.title}</span><span className="pt-row-meta">Lost around {x.lostArea}, {prettyDate(x.lostWhen)}. "{x.description}"</span></span>
+        <span className="pt-actions">
+          <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => link(x.id, item.id)}>Link</button>
+          <button type="button" className="fy-btn fy-btn-secondary pt-sm" onClick={() => notAMatch(x.id, item.id)}>Not a match</button>
+        </span>
+      </li>)}</ul>
+    </section>}
+
+      {item.stage !== "returned" && <MoveItem item={item} deskId={deskId} />}
+      <FinderContact item={item} />
+    </details>
   </>;
 }
 
+/** Handing an item back: who got it (checked on their Emory ID) and which staff member gave it, in case anything comes up later. */
+function ReturnForm({ owner, onReturn }: { owner?: string; onReturn: (r: { to: string; by: string }) => void }) {
+  const [to, setTo] = useState("");
+  const [by, setBy] = useState("");
+  const [checked, setChecked] = useState(false);
+  const [errors, setErrors] = useState({ to: "", by: "", checked: "" });
+  const id = owner ? "rf-ready" : "rf-walkin";
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const next = {
+      to: owner || to.trim() ? "" : "Enter the owner's name, as it is on their Emory ID.",
+      by: by.trim() ? "" : "Enter your name.",
+      checked: checked ? "" : "Check their Emory ID first.",
+    };
+    setErrors(next);
+    if (next.to || next.by || next.checked) return;
+    onReturn({ to: owner ?? to.trim(), by: by.trim() });
+  };
+  return (
+    <form className="pt-form pt-return" onSubmit={submit} noValidate>
+      <div className="pt-two">
+        {!owner && <div className="pt-field"><label htmlFor={`${id}-to`}>Owner's name</label>
+          <input id={`${id}-to`} value={to} autoComplete="off" aria-invalid={Boolean(errors.to)} aria-describedby={errors.to ? `${id}-to-err` : undefined}
+            onChange={(e) => { setTo(e.target.value); setErrors((x) => ({ ...x, to: "" })); }} />
+          {errors.to && <p id={`${id}-to-err`} className="pt-error" role="alert">{errors.to}</p>}</div>}
+        <div className="pt-field"><label htmlFor={`${id}-by`}>Your name (staff)</label>
+          <input id={`${id}-by`} value={by} autoComplete="name" aria-invalid={Boolean(errors.by)} aria-describedby={`${id}-by-hint${errors.by ? ` ${id}-by-err` : ""}`}
+            onChange={(e) => { setBy(e.target.value); setErrors((x) => ({ ...x, by: "" })); }} />
+          <p id={`${id}-by-hint`} className="pt-hint">Saved in case anything comes up later.</p>
+          {errors.by && <p id={`${id}-by-err`} className="pt-error" role="alert">{errors.by}</p>}</div>
+      </div>
+      <div className="pt-check">
+        <input id={`${id}-id`} type="checkbox" checked={checked} aria-invalid={Boolean(errors.checked)} onChange={(e) => { setChecked(e.target.checked); setErrors((x) => ({ ...x, checked: "" })); }} />
+        <label htmlFor={`${id}-id`}>I checked their Emory ID{owner ? <> and it says <strong>{owner}</strong></> : " and the name matches"}</label>
+      </div>
+      {errors.checked && <p className="pt-error" role="alert">{errors.checked}</p>}
+      <div><button type="submit" className="fy-btn fy-btn-primary pt-sm">Mark returned</button></div>
+    </form>
+  );
+}
+
 function unlink(search: Search) {
-  update((d) => {
-    const sx = d.searches.find((x) => x.id === search.id)!;
-    if (sx.itemId) sx.notMatch.push(sx.itemId);
-    const it = d.items.find((i) => i.id === sx.itemId);
-    Object.assign(sx, { itemId: undefined, linkedBy: undefined, status: "searching", verify: "none", notice: `The admin checked and "${it?.title ?? "that item"}" isn't yours. Your search is still open.` });
-    d.threads = d.threads.filter((t) => t.searchId !== sx.id);
-  });
+  act({ type: "unlink", searchId: search.id });
   toast("Unlinked. Their search stays open.");
 }
 
@@ -254,15 +279,7 @@ function MoveItem({ item, deskId }: { item: Item; deskId: string }) {
     e.preventDefault();
     const dest = deskById(s, to);
     if (!dest) { setError("Choose where the item is going."); return; }
-    update((d) => {
-      d.items.find((i) => i.id === item.id)!.deskId = dest.id;
-      // Everyone talking about this item hears where it went, with that desk's contact details.
-      for (const t of d.threads.filter((x) => d.searches.find((y) => y.id === x.searchId)?.itemId === item.id)) {
-        t.deskId = dest.id;
-        t.messages.push({ id: uid("m"), from: "system", text: `This item moved to ${dest.name}: ${dest.place}.${dest.phone ? ` Phone ${dest.phone}.` : ""}${dest.contact ? ` Email ${dest.contact}.` : ""}`, at: now() });
-        t.unreadStudent += 1;
-      }
-    });
+    act({ type: "move", itemId: item.id, toDeskId: dest.id });
     toast(`Moved to ${dest.name}. Anyone looking for it can see the new location.`);
     navigate(BASE);
   };
@@ -285,60 +302,16 @@ function MoveItem({ item, deskId }: { item: Item; deskId: string }) {
   );
 }
 
-function verify(search: Search, ok: boolean) {
-  update((d) => {
-    const sx = d.searches.find((x) => x.id === search.id)!;
-    sx.verify = ok ? "approved" : "rejected";
-    clearAnswers(d, search.id);
-    const t = d.threads.find((x) => x.searchId === search.id)!;
-    t.messages.push({ id: uid("m"), from: "system", text: ok ? "The admin confirmed the answers. The photo is now visible." : "The admin couldn't confirm the answers yet.", at: now() });
-    t.unreadStudent += 1;
-  });
-  toast(ok ? "Approved. They can see the photo now." : "Sent. They can try again or message you.");
-}
-
-function PrivacySetting({ item, setItem }: { item: Item; setItem: (fn: (it: Item) => void) => void }) {
+/** The finder's email, for staff only. FoundYou doesn't send email: staff write from their own inbox. */
+function FinderContact({ item }: { item: Item }) {
+  if (!item.finderEmail) return null;
+  const subject = encodeURIComponent(`Question about the ${item.title.toLowerCase()} you handed in (${item.code})`);
   return (
     <div className="pt-subsection">
-      <div className="pt-setting">
-        <div><p id="pt-priv-label" className="pt-setting-title">Hide the photo until questions are answered</p>
-          <p id="pt-priv-desc" className="pt-hint">Turn on if the photo shows a name, card number or other private details.</p></div>
-        <button type="button" role="switch" aria-checked={item.sensitive} aria-labelledby="pt-priv-label" aria-describedby="pt-priv-desc" className="pt-switch"
-          onClick={() => setItem((it) => { it.sensitive = !it.sensitive; if (it.sensitive && !it.questions.length) it.questions = [...PRESET_QUESTIONS[it.category]]; })}><span aria-hidden="true" /></button>
-      </div>
-      {item.sensitive && <fieldset className="pt-questions">
-        <legend>Questions for students</legend>
-        <p className="pt-hint">Ask open questions. Don't describe the item in them.</p>
-        {item.questions.map((q, i) => <div className="pt-question" key={i}>
-          <label htmlFor={`pt-qe-${i}`} className="fy-sr-only">Question {i + 1}</label>
-          <input id={`pt-qe-${i}`} value={q} onChange={(e) => setItem((it) => { it.questions[i] = e.target.value; })} />
-          <button type="button" className="pt-link-btn" onClick={() => setItem((it) => { it.questions.splice(i, 1); })}>Remove<span className="fy-sr-only"> question {i + 1}</span></button>
-        </div>)}
-        <div className="pt-actions">
-          <button type="button" className="pt-link-btn" onClick={() => setItem((it) => { it.questions.push(""); })}>Add a question</button>
-          <button type="button" className="pt-link-btn" onClick={() => setItem((it) => { it.questions = [...PRESET_QUESTIONS[it.category]]; })}>Use suggested questions</button>
-        </div>
-      </fieldset>}
+      <p className="pt-setting-title">Need to ask the finder something?</p>
+      <p className="pt-hint">Email {item.finderName?.split(" ")[0] ?? "them"} from your own inbox. Only staff can see this address, never students.</p>
+      <a className="fy-btn fy-btn-secondary pt-sm pt-finder-mail" href={`mailto:${item.finderEmail}?subject=${subject}`}>Email {item.finderEmail}</a>
     </div>
-  );
-}
-
-function AskFinder({ item }: { item: Item }) {
-  const [text, setText] = useState("");
-  return (
-    <form className="pt-subsection pt-form" onSubmit={(e) => {
-      e.preventDefault(); if (!text.trim()) return;
-      update((d) => { d.items.find((i) => i.id === item.id)!.finderNotes.push({ text: text.trim(), at: now() }); });
-      setText(""); toast("Emailed the finder. You won't see their address.");
-    }}>
-      <div className="pt-field">
-        <label htmlFor="pt-finder">Ask the finder a question</label>
-        <textarea id="pt-finder" rows={2} value={text} aria-describedby="pt-finder-hint" onChange={(e) => setText(e.target.value)} />
-        <p id="pt-finder-hint" className="pt-hint">FoundYou emails it for you. Their address stays private.</p>
-      </div>
-      {item.finderNotes.length > 0 && <ul className="pt-notes">{item.finderNotes.map((n, i) => <li key={i}>You asked: {n.text}</li>)}</ul>}
-      <div><button type="submit" className="fy-btn fy-btn-secondary pt-sm">Send email</button></div>
-    </form>
   );
 }
 
@@ -391,7 +364,7 @@ function ReportPage({ id, deskId }: { id: string; deskId: string }) {
           <ItemPhoto src={i.photoUrl} category={i.category} colors={i.colors} size="sm" label={i.title} />
           <span className="pt-row-text"><Link to={`${BASE}/items/${i.id}`} className="pt-row-title">{i.title}</Link><span className="pt-row-meta">Found at {i.foundArea}, {prettyDate(i.foundAt)}</span></span>
           <span className="pt-actions">
-            <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => link(x.id, i.id, deskId)}>Link</button>
+            <button type="button" className="fy-btn fy-btn-primary pt-sm" onClick={() => link(x.id, i.id)}>Link</button>
             <button type="button" className="fy-btn fy-btn-secondary pt-sm" onClick={() => notAMatch(x.id, i.id)}>Not a match</button>
           </span>
         </li>)}</ul>
@@ -409,8 +382,8 @@ function CheckIn({ deskId }: { deskId: string }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [pickedId, setPickedId] = useState("");
-  const [email, setEmail] = useState("");
-  const [sensitive, setSensitive] = useState(false);
+  const [finder, setFinder] = useState(NO_FINDER);
+  const [finderErrors, setFinderErrors] = useState(NO_ERRORS);
   const reported = s.items.filter((i) => i.stage === "reported");
   const item = itemById(s, pickedId);
 
@@ -421,25 +394,16 @@ function CheckIn({ deskId }: { deskId: string }) {
     if (!hit) { setError(s.items.some((i) => i.code === c) ? "That item is already checked in." : "No report has that code. Check it, or search the list below."); return; }
     pick(hit);
   };
-  const pick = (it: Item) => { setPickedId(it.id); setSensitive(["wallet", "id", "phone", "laptop"].includes(it.category)); setError(""); setStep("confirm"); };
+  const pick = (it: Item) => { setPickedId(it.id); setError(""); setStep("confirm"); };
   const finish = (e: FormEvent) => {
     e.preventDefault();
-    if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) { setError("That email doesn't look right. Leave it blank if they'd rather not share it."); return; }
-    update((d) => {
-      const it = d.items.find((i) => i.id === pickedId)!;
-      Object.assign(it, { stage: "held", deskId, checkedInAt: now().slice(0, 10), finderEmail: email.trim() || undefined, sensitive });
-      if (sensitive && !it.questions.length) it.questions = [...PRESET_QUESTIONS[it.category]];
-      // Students who said "this might be mine" before it was handed in now reach this admin.
-      for (const sx of d.searches.filter((x) => x.itemId === it.id && x.status === "match" && x.linkedBy === "student")) {
-        sx.status = "talking";
-        const t = ensureThread(d, sx, deskId, false);
-        t.messages.push({ id: uid("m"), from: "system", text: `${sx.student.name} thinks this might be theirs.`, at: now() });
-        t.unreadDesk += 1; t.unreadStudent += 1;
-      }
-    });
+    const problems = finderProblems(finder);
+    setFinderErrors(problems);
+    if (problems.name || problems.email) return;
+    act({ type: "checkIn", itemId: pickedId, finder: { name: finder.name, email: finder.email } });
     setStep("done");
   };
-  const restart = () => { setStep("code"); setCode(""); setPickedId(""); setEmail(""); setError(""); };
+  const restart = () => { setStep("code"); setCode(""); setPickedId(""); setFinder(NO_FINDER); setFinderErrors(NO_ERRORS); setError(""); };
 
   return <>
     <Link to={BASE} className="pt-back"><ArrowLeft size={16} aria-hidden="true" />Home</Link>
@@ -450,7 +414,7 @@ function CheckIn({ deskId }: { deskId: string }) {
         <form className="pt-form" onSubmit={find} noValidate>
           <div className="pt-field">
             <label htmlFor="pt-dropoff">Drop-off code</label>
-            <p id="pt-dropoff-hint" className="pt-hint">Ask the person handing it in for the code FoundYou gave them. Prototype: try F-6142.</p>
+            <p id="pt-dropoff-hint" className="pt-hint">Ask the person handing it in for the code FoundYou gave them.</p>
             <div className="pt-inline">
               <input id="pt-dropoff" className="pt-code-input" value={code} placeholder="F-0000" aria-invalid={Boolean(error)} aria-describedby={`pt-dropoff-hint${error ? " pt-dropoff-err" : ""}`}
                 onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(""); }} />
@@ -486,16 +450,7 @@ function CheckIn({ deskId }: { deskId: string }) {
       </>}
 
       {step === "finish" && item && <form className="pt-form" onSubmit={finish} noValidate>
-        <div className="pt-field">
-          <label htmlFor="pt-finder-email">Finder's email (optional)</label>
-          <input id="pt-finder-email" type="email" value={email} placeholder="name@emory.edu" aria-invalid={Boolean(error)} aria-describedby="pt-finder-email-msg" onChange={(e) => { setEmail(e.target.value); setError(""); }} />
-          {error ? <p id="pt-finder-email-msg" className="pt-error" role="alert">{error}</p>
-            : <p id="pt-finder-email-msg" className="pt-hint">Ask: "Can we email you if we have a question about it?" Students never see it.</p>}
-        </div>
-        <div className="pt-check">
-          <input id="pt-sens" type="checkbox" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} />
-          <label htmlFor="pt-sens">The photo shows private details, like a name or card number. Students answer questions before they can see it.</label>
-        </div>
+        <FinderFields id="pt-finder" value={finder} errors={finderErrors} onChange={(v) => { setFinder(v); setFinderErrors(NO_ERRORS); }} />
         <div><button type="submit" className="fy-btn fy-btn-primary">Check in</button></div>
       </form>}
 
@@ -514,34 +469,75 @@ function CheckIn({ deskId }: { deskId: string }) {
   </>;
 }
 
+type Finder = { name: string; email: string; outside?: boolean };
+const NO_FINDER: Finder = { name: "", email: "" };
+type FinderErrors = { name: string; email: string };
+const NO_ERRORS: FinderErrors = { name: "", email: "" };
+
+/** Name and email are always required, so the desk can reach whoever handed it in.
+    An Emory email also puts the item in the finder's FoundYou account; visitors can give any email. */
+function finderProblems(f: Finder): FinderErrors {
+  const email = f.email.trim();
+  return {
+    name: f.name.trim() ? "" : "Enter their name.",
+    email: !email ? `Enter their ${f.outside ? "" : "Emory "}email.`
+      : f.outside ? (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "" : "That email doesn't look right.")
+      : isEmoryEmail(email) ? "" : "Use their Emory email (name@emory.edu), or tick \"Not from Emory\".",
+  };
+}
+
+/** Who handed it in. The item shows under Found items in that person's FoundYou account, now or when they sign up. */
+function FinderFields({ id, value, errors, onChange }: { id: string; value: Finder; errors: FinderErrors; onChange: (v: Finder) => void }) {
+  const email = value.email.trim().toLowerCase();
+  return (
+    <fieldset className="pt-finder-fields">
+      <legend>Who handed it in?</legend>
+      <p className="pt-hint">Ask for their name and email. Only staff can see these, never students.</p>
+      <div className="pt-two">
+        <div className="pt-field"><label htmlFor={`${id}-name`}>Name</label>
+          <input id={`${id}-name`} value={value.name} autoComplete="off" required aria-invalid={Boolean(errors.name)}
+            aria-describedby={errors.name ? `${id}-name-err` : undefined} onChange={(e) => onChange({ ...value, name: e.target.value })} />
+          {errors.name && <p id={`${id}-name-err`} className="pt-error" role="alert">{errors.name}</p>}</div>
+        <div className="pt-field"><label htmlFor={`${id}-email`}>{value.outside ? "Email" : "Emory email"}</label>
+          <input id={`${id}-email`} type="email" value={value.email} placeholder={value.outside ? "name@example.com" : "name@emory.edu"} autoComplete="off" required aria-invalid={Boolean(errors.email)}
+            aria-describedby={`${id}-msg`} onChange={(e) => onChange({ ...value, email: e.target.value })} />
+          {errors.email && <p className="pt-error" role="alert">{errors.email}</p>}</div>
+      </div>
+      <div className="pt-check">
+        <input id={`${id}-outside`} type="checkbox" checked={Boolean(value.outside)} onChange={(e) => onChange({ ...value, outside: e.target.checked })} />
+        <label htmlFor={`${id}-outside`}>Not from Emory (a visitor, contractor or family member)</label>
+      </div>
+      <p id={`${id}-msg`} className="pt-hint" aria-live="polite">{value.outside
+        ? "We'll keep their email so you can contact them. It isn't linked to a FoundYou account, because accounts are for Emory only."
+        : email && isEmoryEmail(email)
+          ? <>This item will show in <strong>{email}</strong>'s FoundYou account. Read it back to them to check.</>
+          : "The item shows in their FoundYou account, now or whenever they sign up."}</p>
+    </fieldset>
+  );
+}
+
 function NewItem({ deskId, onCancel }: { deskId: string; onCancel: () => void }) {
   const [category, setCategory] = useState<Category>("phone");
   const [title, setTitle] = useState("");
   const [area, setArea] = useState(AREAS[0]);
   const [date, setDate] = useState(now().slice(0, 10));
-  const [email, setEmail] = useState("");
-  const [sensitive, setSensitive] = useState(false);
-  const [photo, setPhoto] = useState("");
+  const [finder, setFinder] = useState(NO_FINDER);
+  const [finderErrors, setFinderErrors] = useState(NO_ERRORS);
   const [error, setError] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) { setError("Give it a short name, like \"Red phone case\"."); return; }
-    const id = uid("it");
-    update((d) => {
-      d.items.unshift({ id, code: `F-${Math.floor(1000 + Math.random() * 9000)}`, title: title.trim(), category, colors: [], foundArea: area, foundDetail: "", foundAt: date,
-        stage: "held", deskId, checkedInAt: now().slice(0, 10), finderEmail: email.trim() || undefined, sensitive, questions: sensitive ? [...PRESET_QUESTIONS[category]] : [], reportedByMe: false, finderNotes: [] });
-    });
+    const problems = finderProblems(finder);
+    setFinderErrors(problems);
+    if (problems.name || problems.email) return;
+    const id = act({ type: "newItem", item: { title, category, foundArea: area, foundAt: date }, finder: { name: finder.name, email: finder.email } });
     toast("Item logged at your location.");
     navigate(`${BASE}/items/${id}`);
   };
   return (
     <form className="pt-form" onSubmit={submit} noValidate>
       <h2 className="pt-h3">Log a new item</h2>
-      <div className="pt-field">
-        <label htmlFor="pt-photo" className="pt-upload"><Camera size={20} aria-hidden="true" />{photo ? `Photo added: ${photo}` : "Add a photo"}</label>
-        <input id="pt-photo" className="fy-sr-only" type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0]?.name ?? "")} />
-        <p className="pt-hint">In the real app, the photo reader fills in the details below.</p>
-      </div>
+      <p className="pt-hint">For items handed in without a FoundYou report. To add a photo, ask the finder to report it on FoundYou and check it in with their code instead.</p>
       <div className="pt-two">
         <div className="pt-field"><label htmlFor="n-cat">What is it?</label><select id="n-cat" value={category} onChange={(e) => setCategory(e.target.value as Category)}>{Object.entries(CATEGORY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
         <div className="pt-field"><label htmlFor="n-title">Short name</label><input id="n-title" value={title} aria-invalid={Boolean(error)} aria-describedby={error ? "n-err" : undefined} onChange={(e) => { setTitle(e.target.value); setError(""); }} /></div>
@@ -550,9 +546,7 @@ function NewItem({ deskId, onCancel }: { deskId: string; onCancel: () => void })
         <div className="pt-field"><label htmlFor="n-area">Where was it found?</label><select id="n-area" value={area} onChange={(e) => setArea(e.target.value)}>{AREAS.map((a) => <option key={a}>{a}</option>)}</select></div>
         <div className="pt-field"><label htmlFor="n-date">When?</label><input id="n-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
       </div>
-      <div className="pt-field"><label htmlFor="n-email">Finder's email (optional)</label><input id="n-email" type="email" value={email} placeholder="name@emory.edu" onChange={(e) => setEmail(e.target.value)} /></div>
-      <div className="pt-check"><input id="n-sens" type="checkbox" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} />
-        <label htmlFor="n-sens">The photo shows private details, like a name or card number.</label></div>
+      <FinderFields id="n-finder" value={finder} errors={finderErrors} onChange={(v) => { setFinder(v); setFinderErrors(NO_ERRORS); }} />
       {error && <p id="n-err" className="pt-error" role="alert">{error}</p>}
       <div className="pt-actions"><button type="submit" className="fy-btn fy-btn-primary">Log item</button><button type="button" className="fy-btn fy-btn-secondary" onClick={onCancel}>Back</button></div>
     </form>
@@ -573,11 +567,12 @@ function DeskDetails({ deskId, onSignOut }: { deskId: string; onSignOut: () => v
     <h1 tabIndex={-1}>Admin details</h1>
     <dl className="pt-facts pt-panel">
       <div><dt>Location</dt><dd>{desk.name}</dd></div>
-      <div><dt>Sign-in email</dt><dd>{desk.email}. Codes go to this inbox, so keep access to it private.{desk.signInNote && <><br /><em>{desk.signInNote}</em></>}</dd></div>
+      <div><dt>Username</dt><dd>{desk.username}</dd></div>
+      <div><dt>Password</dt><dd>Shared only with staff at this location. Forgot it? Contact Emory IT to reset it.</dd></div>
     </dl>
     <form className="pt-form pt-panel pt-narrow" onSubmit={(e) => {
       e.preventDefault();
-      update((d) => { const x = d.desks.find((y) => y.id === deskId)!; x.place = place.trim() || x.place; x.hours = hours.trim() || x.hours; x.phone = phone.trim() || undefined; x.contact = contact.trim() || undefined; });
+      act({ type: "deskDetails", place, hours, phone, contact });
       toast("Saved. Students will see the new location and hours.");
     }}>
       <h2 className="pt-h3">What students see</h2>

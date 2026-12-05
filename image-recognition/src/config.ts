@@ -23,8 +23,4 @@ export const config = {
   gcsBucket: process.env.GCS_BUCKET ?? "",
   publicDir: resolve(ROOT, "public"),
   timeZone: "America/New_York",
-  // Class showcase: demo accounts only, real sign-ups off, old demo reports deleted. See demo.ts.
-  // On by default; set DEMO_MODE=false for real accounts (the self-checks do this).
-  demoMode: process.env.DEMO_MODE !== "false",
-  demoKeepDays: Number(process.env.DEMO_KEEP_DAYS ?? 7),
 };

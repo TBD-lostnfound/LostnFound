@@ -1,26 +1,28 @@
 // Student account. One home page lists everything; each search has one page with its status,
 // next step and the conversation with the desk. Profile sits under the initials button.
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Clock3, Lock, PackageCheck, Plus, Search as SearchIcon, ShieldCheck } from "lucide-react";
+import { MIN_PASSWORD, PasswordField } from "./AuthScreens";
 import { ConfirmButton, Conversation, Empty, ItemPhoto, Link, navigate, Progress, StatusChip, TopBar } from "./parts";
 import {
-  AREAS, CATEGORY_LABEL, claimItem, closeOutItem, possibleMatches, deleteDate, deskById, ensureThread, RETENTION, initials, itemById, now, prettyDate, threadFor,
-  toast, uid, update, useStore, type Category, type Item, type Search, type State,
+  act, CATEGORY_LABEL, changePassword, deleteAccount, foundByMe, possibleMatches, deleteDate, deskById, RETENTION, initials, itemById, prettyDate, threadFor,
+  signOut as signOutAccount, toast, useStore, type Item, type Search, type State,
   adminName, placeName,
 } from "./store";
 
-const BASE = "/demo/account";
+const BASE = "/account";
 
 export default function StudentPage({ path }: { path: string }) {
   const s = useStore();
   const sub = path.slice(BASE.length).split("/").filter(Boolean);
-  const signOut = () => { update((d) => { d.session = null; }); navigate("/demo/signin"); toast("You're signed out."); };
+  const signOut = () => { void signOutAccount().then(() => { navigate("/signin"); toast("You're signed out."); }); };
 
   let body;
   if (sub[0] === "items" && sub[1]) body = <SearchPage id={sub[1]} />;
-  else if (sub[0] === "report") body = <ReportFound />;
+  else if (sub[0] === "found" && sub[1]) body = <FoundPage id={sub[1]} />;
+  else if (sub[0] === "found") body = <Home tab="found" />;
   else if (sub[0] === "profile") body = <Profile onSignOut={signOut} />;
-  else body = <Home />;
+  else body = <Home tab="looking" />;
 
   return (
     <div className="pt-app">
@@ -35,10 +37,32 @@ export default function StudentPage({ path }: { path: string }) {
 
 /* ================= Home ================= */
 
-function Home() {
+/** Searches still going, and found items not yet back with their owner. Finished ones go under "Past items". */
+const isDone = (x: Search) => x.status === "collected";
+const foundDone = (i: Item) => i.stage === "returned";
+
+function Home({ tab }: { tab: "looking" | "found" }) {
   const s = useStore();
-  const searches = s.searches.filter((x) => x.mine).sort((a, b) => Number(a.status === "collected") - Number(b.status === "collected"));
-  const found = s.items.filter((i) => i.reportedByMe);
+  const searches = s.searches.filter((x) => x.mine);
+  const found = s.items.filter((i) => foundByMe(s, i));
+
+  // What needs the student, newest kind of news first: ready to collect, then new messages, then new matches.
+  const attention: { key: string; text: ReactNode; to: string }[] = [];
+  for (const x of searches.filter((y) => !isDone(y))) {
+    const item = itemById(s, x.itemId);
+    const desk = deskById(s, item?.deskId);
+    const unread = threadFor(s, x.id)?.unreadStudent ?? 0;
+    if (x.status === "ready") attention.push({ key: `r-${x.id}`, text: <><strong>{x.title}</strong> is ready to collect at {placeName(desk)}</>, to: `${BASE}/items/${x.id}` });
+    else if (unread) attention.push({ key: `m-${x.id}`, text: <>New message about your <strong>{x.title.toLowerCase()}</strong></>, to: `${BASE}/items/${x.id}` });
+    else if (x.status === "match" && x.linkedBy === "desk") attention.push({ key: `p-${x.id}`, text: <>Possible match for your <strong>{x.title.toLowerCase()}</strong></>, to: `${BASE}/items/${x.id}` });
+  }
+
+  attention.sort((x, y) => "rmp".indexOf(x.key[0]) - "rmp".indexOf(y.key[0])); // ready first
+  const looking = searches.filter((x) => !isDone(x));
+  const lookingPast = searches.filter(isDone);
+  const foundNow = found.filter((i) => !foundDone(i));
+  const foundPast = found.filter(foundDone);
+
   return <>
     <h1 tabIndex={-1}>Hi {s.student.name.split(" ")[0]}</h1>
     <div className="pt-actions pt-home-actions">
@@ -46,18 +70,35 @@ function Home() {
       <a href="/found/report" className="fy-btn fy-btn-secondary"><Plus size={18} aria-hidden="true" />Report a found item</a>
     </div>
 
-    <section aria-labelledby="pt-looking">
-      <h2 id="pt-looking" className="pt-h2">Looking for</h2>
-      {searches.length ? <ul className="pt-list">{searches.map((x) => <li key={x.id}><SearchRow search={x} /></li>)}</ul>
-        : <Empty title="Nothing here yet" text="Lost something? Tell us about it and every lost and found admin will see it." />}
-    </section>
+    {attention.length > 0 && <section aria-labelledby="pt-attn">
+      <h2 id="pt-attn" className="pt-h2">Needs your attention <span className="pt-count">{attention.length}</span></h2>
+      <ul className="pt-list">{attention.map((a) => <li key={a.key}><Link to={a.to} className="pt-row pt-row--todo">
+        <span className="pt-row-text"><span className="pt-row-title pt-row-title--plain">{a.text}</span></span><span className="pt-row-go" aria-hidden="true">Open</span>
+      </Link></li>)}</ul>
+    </section>}
 
-    <section aria-labelledby="pt-found">
-      <h2 id="pt-found" className="pt-h2">Items you found</h2>
-      {found.length ? <ul className="pt-list">{found.map((i) => <li key={i.id}><FoundRow item={i} /></li>)}</ul>
-        : <Empty title="Nothing reported" text="Found something on campus? Report it and hand it to any lost and found location." />}
-    </section>
+    <nav className="pt-switch-tabs" aria-label="My items">
+      <Link to={BASE} className="pt-tab" aria-current={tab === "looking" ? "page" : undefined}>Looking for <span className="pt-count">{looking.length}</span></Link>
+      <Link to={`${BASE}/found`} className="pt-tab" aria-current={tab === "found" ? "page" : undefined}>Items you found <span className="pt-count">{foundNow.length}</span></Link>
+    </nav>
+
+    {tab === "looking" ? <section aria-label="Looking for">
+      {looking.length ? <ul className="pt-list">{looking.map((x) => <li key={x.id}><SearchRow search={x} /></li>)}</ul>
+        : <Empty title="Nothing here yet" text="Lost something? Tell us about it and every lost and found admin will see it." />}
+      {lookingPast.length > 0 && <Past count={lookingPast.length}>{lookingPast.map((x) => <li key={x.id}><SearchRow search={x} /></li>)}</Past>}
+    </section> : <section aria-label="Items you found">
+      {foundNow.length ? <ul className="pt-list">{foundNow.map((i) => <li key={i.id}><FoundRow item={i} /></li>)}</ul>
+        : <Empty title="Nothing reported" text="Found something on campus? Report it, or hand it to any lost and found location and give them your Emory email. It will show up here." />}
+      {foundPast.length > 0 && <Past count={foundPast.length}>{foundPast.map((i) => <li key={i.id}><FoundRow item={i} /></li>)}</Past>}
+    </section>}
   </>;
+}
+
+function Past({ count, children }: { count: number; children: ReactNode }) {
+  return <details className="pt-details pt-past">
+    <summary>Past items ({count})</summary>
+    <ul className="pt-list">{children}</ul>
+  </details>;
 }
 
 function nowAt(s: State, item?: Item) {
@@ -73,7 +114,7 @@ function SearchRow({ search }: { search: Search }) {
   const where = nowAt(s, item);
   return (
     <Link to={`${BASE}/items/${search.id}`} className="pt-row">
-      {item ? <ItemPhoto src={item.photoUrl} category={item.category} colors={item.colors} locked={item.sensitive && search.verify !== "approved"} size="sm" label={item.title} />
+      {item ? <ItemPhoto src={item.photoUrl} category={item.category} colors={item.colors} size="sm" label={item.title} />
         : <span className="pt-photo pt-photo--sm pt-photo--empty" aria-hidden="true"><SearchIcon size={20} /></span>}
       <span className="pt-row-text">
         <span className="pt-row-title">{search.title}</span>
@@ -94,24 +135,55 @@ function FoundRow({ item }: { item: Item }) {
   const s = useStore();
   const desk = deskById(s, item.deskId);
   return (
-    <div className="pt-row pt-row--static">
+    <Link to={`${BASE}/found/${item.id}`} className="pt-row">
       <ItemPhoto src={item.photoUrl} category={item.category} colors={item.colors} size="sm" label={item.title} />
-      <div className="pt-row-text">
+      <span className="pt-row-text">
         <span className="pt-row-title">{item.title}</span>
-        {item.stage === "reported" ? <>
-          <span className="pt-row-meta">Hand it to any lost and found location and show this code:</span>
-          <span className="pt-inline-code">{item.code}</span>
-          <details className="pt-details">
-            <summary>Where can I hand it in?</summary>
-            <p className="pt-hint">Any lost and found location on FoundYou works. If one is closed, try the nearest open one.</p>
-            <ul className="pt-desk-list">{s.desks.map((d) => <li key={d.id}><strong>{d.name}</strong> {d.place} · {d.hours}{d.phone ? ` · ${d.phone}` : ""}</li>)}</ul>
-          </details>
-        </> : item.stage === "returned"
-          ? <span className="pt-row-meta">Back with its owner. Thank you!</span>
-          : <span className="pt-row-meta">Handed in at <strong>{placeName(desk)}</strong>. Your part is done, thank you!</span>}
-      </div>
-    </div>
+        <span className="pt-row-meta">{item.stage === "reported" ? <>Hand it in with code <strong>{item.code}</strong></>
+          : item.stage === "returned" ? "Back with its owner. Thank you!"
+          : <>Handed in at <strong>{placeName(desk)}</strong></>}</span>
+      </span>
+      <span className="pt-row-end"><span className={`pt-chip pt-chip--stage-${item.stage}`}>{FOUND_STAGE[item.stage]}</span></span>
+    </Link>
   );
+}
+
+const FOUND_STAGE: Record<Item["stage"], string> = { reported: "Not handed in", held: "At a desk", ready: "At a desk", returned: "Returned" };
+
+/** One item the student found: where it is, and for unhanded items the code and where to take it. */
+function FoundPage({ id }: { id: string }) {
+  const s = useStore();
+  const item = s.items.find((i) => i.id === id && foundByMe(s, i));
+  if (!item) return <><h1 tabIndex={-1}>We couldn't find that</h1><p><Link to={`${BASE}/found`}>Back to items you found</Link></p></>;
+  const desk = deskById(s, item.deskId);
+  return <>
+    <Link to={`${BASE}/found`} className="pt-back"><ArrowLeft size={16} aria-hidden="true" />Items you found</Link>
+    <div className="pt-title-row"><h1 tabIndex={-1}>{item.title}</h1><span className={`pt-chip pt-chip--stage-${item.stage}`}>{FOUND_STAGE[item.stage]}</span></div>
+    <section className="pt-panel" aria-labelledby="pt-found-next">
+      <h2 id="pt-found-next" className="pt-h3">{item.stage === "reported" ? "Next step" : "Status"}</h2>
+      {item.stage === "reported" ? <>
+        <p className="pt-step">Hand it to any lost and found location and show this code:</p>
+        <p className="pt-inline-code pt-code-big">{item.code}</p>
+        <details className="pt-details">
+          <summary>Where can I hand it in?</summary>
+          <p className="pt-hint">Any lost and found location on FoundYou works. If one is closed, try the nearest open one.</p>
+          <ul className="pt-desk-list">{s.desks.map((d) => <li key={d.id}><strong>{d.name}</strong> {d.place} · {d.hours}{d.phone ? ` · ${d.phone}` : ""}</li>)}</ul>
+        </details>
+      </> : item.stage === "returned"
+        ? <p className="pt-step pt-step--good"><PackageCheck size={18} aria-hidden="true" />Back with its owner. Thank you for handing it in!</p>
+        : <p className="pt-step pt-step--good"><PackageCheck size={18} aria-hidden="true" /><span>Handed in at <strong>{placeName(desk)}</strong>{item.checkedInAt ? ` on ${prettyDate(item.checkedInAt)}` : ""}. Your part is done, thank you!</span></p>}
+    </section>
+    <section className="pt-panel" aria-labelledby="pt-found-about">
+      <h2 id="pt-found-about" className="pt-h3">About the item</h2>
+      <div className="pt-match">
+        <ItemPhoto src={item.photoUrl} category={item.category} colors={item.colors} size="lg" label={item.title} />
+        <dl className="pt-facts">
+          <div><dt>Type</dt><dd>{CATEGORY_LABEL[item.category]}{item.colors.length ? `, ${item.colors.join(", ")}` : ""}</dd></div>
+          <div><dt>Found</dt><dd>{item.foundArea}{item.foundDetail ? `, ${item.foundDetail}` : ""} · {prettyDate(item.foundAt)}</dd></div>
+        </dl>
+      </div>
+    </section>
+  </>;
 }
 
 /* ================= One search ================= */
@@ -126,27 +198,17 @@ function SearchPage({ id }: { id: string }) {
   const item = itemById(s, search.itemId);
   const desk = deskById(s, item?.deskId);
   const thread = threadFor(s, search.id);
-  // Once the admin has marked it ready (they checked in person), the photo questions no longer apply.
-  const locked = Boolean(item?.sensitive && search.verify !== "approved" && search.status !== "ready" && search.status !== "collected");
 
   const notMine = () => {
-    update((d) => {
-      const sx = d.searches.find((x) => x.id === search.id)!;
-      if (sx.itemId) sx.notMatch.push(sx.itemId);
-      sx.itemId = undefined; sx.status = "searching"; sx.verify = "none";
-      d.threads = d.threads.filter((t) => t.searchId !== sx.id);
-    });
+    act({ type: "notMine", searchId: search.id });
     toast("Thanks. We'll keep looking.");
   };
   const stop = () => {
-    update((d) => { d.searches = d.searches.filter((x) => x.id !== search.id); d.threads = d.threads.filter((t) => t.searchId !== search.id); });
+    act({ type: "stopSearch", searchId: search.id });
     navigate(BASE); toast("Search removed.");
   };
   const pickedUp = () => {
-    update((d) => {
-      const sx = d.searches.find((x) => x.id === search.id)!; sx.status = "collected";
-      if (sx.itemId) closeOutItem(d, sx.itemId);
-    });
+    act({ type: "pickedUp", searchId: search.id });
     toast("Marked as collected. Glad it's back!");
   };
 
@@ -164,13 +226,10 @@ function SearchPage({ id }: { id: string }) {
       {!item && search.notice && <p className="pt-step pt-step--attention">{search.notice}</p>}
       {!item && (assistantMatches(s, search).length
         ? <p className="pt-step"><SearchIcon size={18} aria-hidden="true" />The assistant found possible matches below. If one looks like yours, tell the admin. They'll check with you.</p>
-        : <p className="pt-step"><Clock3 size={18} aria-hidden="true" />No match yet. We'll email {s.student.email} when an admin has something like it.</p>)}
-      {item && locked && (search.verify === "none" || (search.verify === "rejected" && search.attempts < 3)) && <Questions search={search} item={item} />}
-      {item && locked && search.verify === "rejected" && search.attempts >= 3 && <p className="pt-step"><Lock size={18} aria-hidden="true" />The admin couldn't confirm your answers. Send them a message below.</p>}
-      {item && search.verify === "pending" && <p className="pt-step"><Clock3 size={18} aria-hidden="true" />The {adminName(desk)} is checking your answers. Their reply will show in the messages below.</p>}
-      {item && !locked && search.status !== "ready" && search.status !== "collected" && search.verify !== "pending" &&
+        : <p className="pt-step"><Clock3 size={18} aria-hidden="true" />No match yet. It will show up here when an admin has something like it.</p>)}
+      {item && search.status !== "ready" && search.status !== "collected" &&
         <p className="pt-step"><ShieldCheck size={18} aria-hidden="true" />{search.linkedBy === "student" && !thread?.messages.some((m) => m.from === "desk")
-          ? `We told the ${adminName(desk)} you think it's yours. They'll reply below. Anything that makes it yours helps.`
+          ? `We told the ${adminName(desk)} you think it's yours. They'll reply below and may ask a question or two to check it's yours.`
           : `Is it yours? Message the ${adminName(desk)} below to check.`}</p>}
       {item && search.status === "ready" && <div className="pt-step pt-step--good">
         <PackageCheck size={18} aria-hidden="true" />
@@ -181,7 +240,7 @@ function SearchPage({ id }: { id: string }) {
       </div>}
       {search.status === "collected" && <p className="pt-step pt-step--good"><PackageCheck size={18} aria-hidden="true" />
         <span>Collected. Glad it's back with you! The photo and messages about it will be deleted {search.collectedAt ? `on ${deleteDate(search.collectedAt)}` : `${RETENTION.afterPickupDays} days after pickup`}.</span></p>}
-      {search.status === "searching" && <p className="pt-hint">Searches with no activity for {RETENTION.idleSearchDays} days close automatically. We'll email you {RETENTION.warnDaysBefore} days before.</p>}
+      {search.status === "searching" && <p className="pt-hint">Searches with no activity for {RETENTION.idleSearchDays} days close automatically.</p>}
     </section>
 
     {!item && <AssistantMatches search={search} />}
@@ -189,7 +248,7 @@ function SearchPage({ id }: { id: string }) {
     {item && <section className="pt-panel" aria-labelledby="pt-match">
       <h2 id="pt-match" className="pt-h3">Possible match</h2>
       <div className="pt-match">
-        <ItemPhoto src={item.photoUrl} category={item.category} colors={item.colors} locked={locked} size="lg" label={item.title} />
+        <ItemPhoto src={item.photoUrl} category={item.category} colors={item.colors} size="lg" label={item.title} />
         <dl className="pt-facts">
           <div><dt>Item</dt><dd>{item.title}</dd></div>
           <div><dt>Found</dt><dd>{item.foundArea}{item.foundDetail ? `, ${item.foundDetail}` : ""} · {prettyDate(item.foundAt)}</dd></div>
@@ -230,7 +289,7 @@ function AssistantMatches({ search }: { search: Search }) {
   if (!matches.length) return null;
   const mightBeMine = (it: Item) => {
     const desk = deskById(s, it.deskId);
-    update((d) => claimItem(d, search.id, it.id));
+    act({ type: "claim", searchId: search.id, itemId: it.id });
     toast(`Sent to the ${adminName(desk)}. They'll check and reply here.`);
   };
   return (
@@ -240,7 +299,7 @@ function AssistantMatches({ search }: { search: Search }) {
       <ul className="pt-list pt-list--spaced">{matches.map((it) => {
         const desk = deskById(s, it.deskId);
         return <li key={it.id} className="pt-row pt-row--static">
-          <ItemPhoto src={it.photoUrl} category={it.category} colors={it.colors} locked={it.sensitive} size="sm" label={it.title} />
+          <ItemPhoto src={it.photoUrl} category={it.category} colors={it.colors} size="sm" label={it.title} />
           <span className="pt-row-text">
             <span className="pt-row-title">{it.title}</span>
             <span className="pt-row-meta">Found at {it.foundArea}, {prettyDate(it.foundAt)} · now at <strong>{desk?.name}</strong></span>
@@ -252,91 +311,45 @@ function AssistantMatches({ search }: { search: Search }) {
   );
 }
 
-function Questions({ search, item }: { search: Search; item: Item }) {
-  const s = useStore();
-  const desk = deskById(s, item.deskId);
-  const [answers, setAnswers] = useState(item.questions.map(() => ""));
-  const [error, setError] = useState("");
-  const left = 3 - search.attempts;
+/* ================= Profile ================= */
+
+function ChangePassword() {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const close = () => { setOpen(false); setCurrent(""); setNext(""); setConfirm(""); setErrors({}); };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (answers.some((a) => !a.trim())) { setError("Please answer every question. A rough answer is fine."); return; }
-    update((d) => {
-      const sx = d.searches.find((x) => x.id === search.id)!;
-      sx.verify = "pending"; sx.attempts += 1; if (sx.status === "match") sx.status = "talking";
-      const t = ensureThread(d, sx, item.deskId!, false);
-      t.messages.push({ id: uid("m"), from: "student", text: "", kind: "answers", at: now(), answers: item.questions.map((q, i) => ({ q, a: answers[i].trim() })) });
-      t.unreadDesk += 1;
-    });
-    toast(`Answers sent to the ${adminName(desk)}.`);
+    const errs = {
+      current: current ? "" : "Enter your current password.",
+      next: next.length < MIN_PASSWORD ? `Use at least ${MIN_PASSWORD} characters.` : "",
+      confirm: confirm !== next ? "The passwords don't match." : "",
+    };
+    setErrors(errs);
+    if (Object.values(errs).some(Boolean)) return;
+    setBusy(true);
+    changePassword(next, current)
+      .then(() => { close(); toast("Password changed."); }, (err: Error) => setErrors({ current: err.message }))
+      .finally(() => setBusy(false));
   };
   return (
-    <form className="pt-form" onSubmit={submit} noValidate>
-      <p className="pt-step"><Lock size={18} aria-hidden="true" />
-        <span>This photo may show private details, so it's hidden. Answer {item.questions.length > 1 ? "these questions" : "this question"} and the {adminName(desk)} will check.
-          {search.verify === "rejected" && " The admin couldn't confirm your last answers."}</span>
-      </p>
-      {item.questions.map((q, i) => (
-        <div className="pt-field" key={q}>
-          <label htmlFor={`pt-q-${i}`}>{q}</label>
-          <textarea id={`pt-q-${i}`} rows={2} value={answers[i]} onChange={(e) => { const next = [...answers]; next[i] = e.target.value; setAnswers(next); setError(""); }} />
-        </div>
-      ))}
-      {error && <p className="pt-error" role="alert">{error}</p>}
-      <p className="pt-hint">{left} {left === 1 ? "try" : "tries"} left. Don't type full card or ID numbers.</p>
-      <div><button type="submit" className="fy-btn fy-btn-primary pt-sm">Send answers</button></div>
-    </form>
+    <section className="pt-panel" aria-labelledby="pt-pw">
+      <div className="pt-setting">
+        <div><h2 id="pt-pw" className="pt-setting-title">Password</h2><p className="pt-hint">Your FoundYou password, not your Emory password.</p></div>
+        {!open && <button type="button" className="fy-btn fy-btn-secondary pt-sm" onClick={() => setOpen(true)}>Change password</button>}
+      </div>
+      {open && <form className="pt-form pt-subsection" onSubmit={submit} noValidate>
+        <PasswordField id="cp-current" label="Current password" value={current} autoComplete="current-password" onChange={(v) => { setCurrent(v); setErrors((x) => ({ ...x, current: "" })); }} error={errors.current} />
+        <PasswordField id="cp-new" label="New password" value={next} autoComplete="new-password" hint={`At least ${MIN_PASSWORD} characters.`} onChange={(v) => { setNext(v); setErrors((x) => ({ ...x, next: "" })); }} error={errors.next} />
+        <PasswordField id="cp-confirm" label="Confirm new password" value={confirm} autoComplete="new-password" onChange={(v) => { setConfirm(v); setErrors((x) => ({ ...x, confirm: "" })); }} error={errors.confirm} />
+        <div className="pt-actions"><button type="submit" className="fy-btn fy-btn-primary pt-sm" disabled={busy}>{busy ? "Saving…" : "Save password"}</button><button type="button" className="pt-link-btn" onClick={close}>Cancel</button></div>
+      </form>}
+    </section>
   );
 }
-
-/* ================= Stand-ins for the assistant chat and the Found form ================= */
-
-function ItemForm({ heading, intro, submitLabel, whereLabel, onSubmit }: { heading: string; intro: string; submitLabel: string; whereLabel: string; onSubmit: (v: { category: Category; title: string; area: string; date: string; details: string }) => void }) {
-  const [category, setCategory] = useState<Category>("wallet");
-  const [title, setTitle] = useState("");
-  const [area, setArea] = useState(AREAS[0]);
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [details, setDetails] = useState("");
-  const [error, setError] = useState("");
-  return <>
-    <Link to={BASE} className="pt-back"><ArrowLeft size={16} aria-hidden="true" />My items</Link>
-    <h1 tabIndex={-1}>{heading}</h1>
-    <p className="pt-lead">{intro}</p>
-    <form className="pt-form pt-panel pt-narrow" noValidate onSubmit={(e) => {
-      e.preventDefault();
-      if (!title.trim()) { setError("Give it a short name, like \"Blue water bottle\"."); return; }
-      onSubmit({ category, title: title.trim(), area, date, details: details.trim() });
-    }}>
-      <div className="pt-two">
-        <div className="pt-field"><label htmlFor="f-cat">What is it?</label>
-          <select id="f-cat" value={category} onChange={(e) => setCategory(e.target.value as Category)}>{Object.entries(CATEGORY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-        <div className="pt-field"><label htmlFor="f-title">Short name</label>
-          <input id="f-title" value={title} placeholder="e.g. Blue water bottle" aria-invalid={Boolean(error)} aria-describedby={error ? "f-err" : undefined} onChange={(e) => { setTitle(e.target.value); setError(""); }} /></div>
-      </div>
-      <div className="pt-two">
-        <div className="pt-field"><label htmlFor="f-area">{whereLabel}</label>
-          <select id="f-area" value={area} onChange={(e) => setArea(e.target.value)}>{AREAS.map((a) => <option key={a}>{a}</option>)}</select></div>
-        <div className="pt-field"><label htmlFor="f-date">When?</label><input id="f-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
-      </div>
-      <div className="pt-field"><label htmlFor="f-details">Details (optional)</label>
-        <textarea id="f-details" rows={3} value={details} placeholder="Marks, stickers, where exactly…" onChange={(e) => setDetails(e.target.value)} /></div>
-      {error && <p id="f-err" className="pt-error" role="alert">{error}</p>}
-      <div><button type="submit" className="fy-btn fy-btn-primary">{submitLabel}</button></div>
-    </form>
-  </>;
-}
-
-function ReportFound() {
-  return <ItemForm heading="Report a found item" whereLabel="Where did you find it?" submitLabel="Get drop-off code"
-    intro="In the real app this is the Found form with the photo reader. Here a short form stands in for it."
-    onSubmit={(v) => {
-      update((d) => { d.items.unshift({ id: uid("it"), code: `F-${Math.floor(1000 + Math.random() * 9000)}`, title: v.title, category: v.category, colors: [], foundArea: v.area, foundDetail: v.details, foundAt: v.date, stage: "reported", sensitive: false, questions: [], reportedByMe: true, finderNotes: [] }); });
-      toast("Thanks! Your drop-off code is under Items you found.");
-      navigate(BASE);
-    }} />;
-}
-
-/* ================= Profile ================= */
 
 function Profile({ onSignOut }: { onSignOut: () => void }) {
   const s = useStore();
@@ -347,28 +360,23 @@ function Profile({ onSignOut }: { onSignOut: () => void }) {
       <span className="pt-avatar pt-avatar--xl" aria-hidden="true">{initials(s.student.name)}</span>
       <dl className="pt-facts">
         <div><dt>Name</dt><dd>{s.student.name}</dd></div>
-        <div><dt>Email</dt><dd>{s.student.email} <span className="pt-verified"><ShieldCheck size={13} aria-hidden="true" />Verified</span></dd></div>
+        <div><dt>Email</dt><dd>{s.student.email}</dd></div>
       </dl>
     </div>
-    <div className="pt-panel pt-setting">
-      <div><p id="pt-notify-label" className="pt-setting-title">Email me updates</p><p id="pt-notify-desc" className="pt-hint">When an admin finds a possible match or messages you.</p></div>
-      <button type="button" role="switch" aria-checked={s.student.notify} aria-labelledby="pt-notify-label" aria-describedby="pt-notify-desc" className="pt-switch"
-        onClick={() => update((d) => { d.student.notify = !d.student.notify; })}><span aria-hidden="true" /></button>
-    </div>
+    <ChangePassword />
     <section className="pt-panel" aria-labelledby="pt-data">
       <h2 id="pt-data" className="pt-h3">Your data</h2>
       <ul className="pt-data-list">
-        <li>Answers to photo questions are deleted as soon as the admin has checked them.</li>
         <li>Photos and messages about an item are deleted {RETENTION.afterPickupDays} days after you collect it.</li>
-        <li>Searches with no activity for {RETENTION.idleSearchDays} days close. We email you {RETENTION.warnDaysBefore} days before.</li>
+        <li>Searches with no activity for {RETENTION.idleSearchDays} days close.</li>
         <li>You can delete your account at any time below.</li>
       </ul>
     </section>
-    <p className="pt-hint">You sign in with a code sent to your email, so there's no password to remember.</p>
+    <p className="pt-hint">You sign in with your Emory email and your FoundYou password.</p>
     <div className="pt-footer-actions">
       <button type="button" className="fy-btn fy-btn-secondary" onClick={onSignOut}>Sign out</button>
       <ConfirmButton label="Delete my account" question="Delete your account? This removes your searches, reports and messages. It can't be undone." confirmLabel="Delete account" danger
-        onConfirm={() => { onSignOut(); toast("Prototype: the account would be deleted now."); }} />
+        onConfirm={() => { deleteAccount().then(() => { navigate("/signin"); toast("Your account has been deleted."); }, (e: Error) => toast(e.message)); }} />
     </div>
   </>;
 }

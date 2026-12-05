@@ -6,24 +6,25 @@ import HomePage from "./HomePage";
 import LostCategory from "./lostItemCategory";
 import AgentPage from "./agentPage";
 import AboutPage from "./AboutPage";
+import SiteFooter from "./SiteFooter";
 import "./globals.css";
 
-// Student and admin accounts (/demo/*): demo accounts over real reported items. Loaded only when visited.
-const Prototype = lazy(() => import("./demo/Prototype"));
+// Sign-in, student account and admin pages. Loaded only when visited.
+const Accounts = lazy(() => import("./demo/Prototype"));
 
 const page = window.location.pathname.replace(/\/+$/, "") || "/";
+const under = (prefix: string) => page === prefix || page.startsWith(`${prefix}/`);
 
-// Old account and staff links go to the student and admin pages.
-const redirect =
-  page === "/account" || page.startsWith("/account/") ? "/demo/account"
-  : page === "/staff" || page.startsWith("/staff/") || page === "/admin" ? "/demo/admin"
-  : page === "/signin" ? "/demo/signin" : "";
+// Old links from earlier versions.
+const redirect = under("/staff") ? "/admin" : under("/demo") ? "/account" : under("/lost/try") ? "/lost/category" : "";
 if (redirect) location.replace(redirect);
+
+const accountPage = ["/signin", "/signup", "/account", "/admin", "/claim"].some(under);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {redirect ? null : page === "/demo" || page.startsWith("/demo/") ? (
-      <Suspense fallback={null}><Prototype /></Suspense>
+    {redirect ? null : accountPage ? (
+      <Suspense fallback={null}><Accounts /></Suspense>
     ) : page === "/found/report" ? (
       <DemoGate><ReportItem /></DemoGate>
     ) : page === "/lost/agent" ? (
@@ -35,5 +36,6 @@ createRoot(document.getElementById("root")!).render(
     ) : (
       <HomePage />
     )}
+    {redirect || page === "/" || page === "/about" ? null : <SiteFooter />}
   </StrictMode>,
 );

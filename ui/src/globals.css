@@ -95,3 +95,15 @@ button:not([aria-disabled="true"]) { cursor: pointer; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Copyright footer on every page (SiteFooter.tsx). Home and About keep their own footer with the same line. */
+#root { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.fy-site-footer { width: 100%; max-width: 1240px; margin: auto auto 0; padding: 20px 40px; border-top: 1px solid var(--fy-line); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; color: var(--fy-subtle); font-size: 14px; }
+.fy-site-footer a { color: inherit; min-height: 44px; display: inline-flex; align-items: center; }
+.fy-site-footer a:hover { color: var(--fy-ink, inherit); }
+@media (max-width: 720px) { .fy-site-footer { padding: 16px 20px; } }
+
+/* Every header link and back button is at least 44px tall, so it's easy to tap. */
+.fy-logo { min-height: 44px; }
+.fy-back-link, .site-nav-link, .site-sign-in { min-height: 44px; display: inline-flex; align-items: center; }
+.fy-back-link { min-width: 44px; justify-content: center; }
