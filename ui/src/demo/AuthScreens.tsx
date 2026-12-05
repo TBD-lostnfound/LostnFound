@@ -10,21 +10,26 @@ import { adminName, changePassword, deskById, isEmoryEmail, registerStudent, sig
 
 export const MIN_PASSWORD = 12; // same rule as the backend
 
-/** Back to the page they came from on FoundYou, or the homepage if they arrived here directly. */
-function goBack() {
-  const fromHere = document.referrer.startsWith(location.origin) && !/\/(signin|signup)/.test(new URL(document.referrer).pathname);
-  if (fromHere && history.length > 1) history.back();
-  else location.assign(nextPath() ?? "/");
+/** Sign in: back to the chat they came from, or the public page that sent them here, else the homepage.
+ *  (Never "browser back": after signing out, that's an account page that just sends them here again.) */
+function backFromSignIn() {
+  const next = nextPath();
+  if (next) return location.assign(next);
+  try {
+    const from = new URL(document.referrer);
+    if (from.origin === location.origin && !/^\/(signin|signup|account|admin|claim)/.test(from.pathname)) return location.assign(from.pathname + from.search);
+  } catch { /* no referrer */ }
+  location.assign("/");
 }
 
-function AuthShell({ children, wide = false, back = false }: { children: ReactNode; wide?: boolean; back?: boolean }) {
+function AuthShell({ children, wide = false, back }: { children: ReactNode; wide?: boolean; back?: () => void }) {
   return (
     <div className="pt-auth">
       <header className="pt-auth-top">
         <a href="/" className="fy-logo pt-logo" aria-label="FoundYou home">
           <span className="fy-logo-icon" aria-hidden="true"><Search size={18} strokeWidth={2.4} /></span>FoundYou
         </a>
-        {back && <button type="button" className="fy-back-link pt-auth-back" onClick={goBack}><ArrowLeft size={16} aria-hidden="true" />Back</button>}
+        {back && <button type="button" className="fy-back-link pt-auth-back" onClick={back}><ArrowLeft size={16} aria-hidden="true" />Back</button>}
       </header>
       <main id="pt-main" className={`pt-auth-card${wide ? " pt-auth-card--wide" : ""}`}>{children}</main>
     </div>
@@ -114,7 +119,7 @@ export function SignIn() {
   };
 
   return (
-    <AuthShell back>
+    <AuthShell back={backFromSignIn}>
       <h1 ref={heading} tabIndex={-1}>Sign in</h1>
       <p className="pt-auth-lead">See the items you're looking for and the items you've found.</p>
       <form className="pt-form" onSubmit={submit} noValidate>
@@ -170,7 +175,7 @@ export function SignUp() {
   };
 
   return (
-    <AuthShell back>
+    <AuthShell back={() => navigate(`/signin${location.search}`)}>
       <h1 ref={heading} tabIndex={-1}>Create your account</h1>
       <p className="pt-auth-lead">For Emory students and staff.</p>
       <form className="pt-form" onSubmit={submit} noValidate>
@@ -224,7 +229,7 @@ export function StaffSignIn() {
   };
 
   return (
-    <AuthShell back>
+    <AuthShell back={() => navigate("/signin")}>
       <span className="pt-auth-icon" aria-hidden="true"><ShieldCheck /></span>
       <h1 ref={heading} tabIndex={-1}>Staff sign in</h1>
       <p className="pt-auth-lead">For lost and found staff. Each location has its own account.</p>
