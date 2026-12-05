@@ -281,3 +281,5 @@ a.pt-row-title { text-underline-offset: 4px; }
 .pt-details.pt-panel summary:hover { color: var(--fy-orange-ink, var(--fy-ink)); text-decoration: underline; text-underline-offset: 4px; }
 .pt-loading { padding: 48px 24px; text-align: center; color: var(--fy-subtle); }
 .pt-server-error { margin: 0; }
+.pt-auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pt-auth-back { gap: 6px; cursor: pointer; }

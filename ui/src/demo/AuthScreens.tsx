@@ -4,19 +4,27 @@
 // forgotten passwords. A location's first sign-in uses a temporary password, then sets a new one.
 // Accounts live on the server (image-recognition/src/foundyou.ts). For the class demo a location accepts any password.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Eye, EyeOff, Search, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Search, ShieldCheck } from "lucide-react";
 import { Link, navigate } from "./parts";
 import { adminName, changePassword, deskById, isEmoryEmail, registerStudent, signInStaff, signInStudent, toast, useStore } from "./store";
 
 export const MIN_PASSWORD = 12; // same rule as the backend
 
-function AuthShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+/** Back to the page they came from on FoundYou, or the homepage if they arrived here directly. */
+function goBack() {
+  const fromHere = document.referrer.startsWith(location.origin) && !/\/(signin|signup)/.test(new URL(document.referrer).pathname);
+  if (fromHere && history.length > 1) history.back();
+  else location.assign(nextPath() ?? "/");
+}
+
+function AuthShell({ children, wide = false, back = false }: { children: ReactNode; wide?: boolean; back?: boolean }) {
   return (
     <div className="pt-auth">
       <header className="pt-auth-top">
         <a href="/" className="fy-logo pt-logo" aria-label="FoundYou home">
           <span className="fy-logo-icon" aria-hidden="true"><Search size={18} strokeWidth={2.4} /></span>FoundYou
         </a>
+        {back && <button type="button" className="fy-back-link pt-auth-back" onClick={goBack}><ArrowLeft size={16} aria-hidden="true" />Back</button>}
       </header>
       <main id="pt-main" className={`pt-auth-card${wide ? " pt-auth-card--wide" : ""}`}>{children}</main>
     </div>
@@ -106,7 +114,7 @@ export function SignIn() {
   };
 
   return (
-    <AuthShell>
+    <AuthShell back>
       <h1 ref={heading} tabIndex={-1}>Sign in</h1>
       <p className="pt-auth-lead">See the items you're looking for and the items you've found.</p>
       <form className="pt-form" onSubmit={submit} noValidate>
@@ -162,7 +170,7 @@ export function SignUp() {
   };
 
   return (
-    <AuthShell>
+    <AuthShell back>
       <h1 ref={heading} tabIndex={-1}>Create your account</h1>
       <p className="pt-auth-lead">For Emory students and staff.</p>
       <form className="pt-form" onSubmit={submit} noValidate>
@@ -216,7 +224,7 @@ export function StaffSignIn() {
   };
 
   return (
-    <AuthShell>
+    <AuthShell back>
       <span className="pt-auth-icon" aria-hidden="true"><ShieldCheck /></span>
       <h1 ref={heading} tabIndex={-1}>Staff sign in</h1>
       <p className="pt-auth-lead">For lost and found staff. Each location has its own account.</p>
